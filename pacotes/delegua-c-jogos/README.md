@@ -1,0 +1,108 @@
+# `delegua-c-jogos`
+
+Compilador Delégua → C para jogos. O C gerado é portável e usa um tempo de execução pequeno (`tempo-execucao/dj.h`). Com o SDK de cada console, ele vai virar ROM de Mega Drive, Super Nintendo, PlayStation 1 e 2 e Nintendo 64.
+
+**Fase atual:** tradutor completo e alvo **hospedeiro** (executável para Windows, Linux e macOS, com modo interativo no terminal e modo sem janela para testes). Os alvos de console vêm nas próximas fases.
+
+**Pipeline:** código Delégua → C (`<nome>.c` + tempo de execução) → compilador C (`gcc`/`clang`) ou SDK do console.
+
+## Pré-requisitos
+
+- [Node.js](https://nodejs.org/pt), pelo menos a versão LTS
+- [Yarn](https://yarnpkg.com/)
+- Para o alvo hospedeiro, um compilador C: `gcc`, `clang` ou `cc` (ou o indicado em `CC` / `--cc`)
+
+## Uso
+
+```sh
+npx delegua-c-jogos exemplos/blocos/blocos.delegua          # executável para este sistema
+npx delegua-c-jogos blocos.delegua --alvo c                 # só o projeto C, para um SDK de console
+```
+
+| Opção | Descrição |
+|-------|-----------|
+| `--alvo <hospedeiro\|c>` | `hospedeiro` (padrão) compila um executável; `c` só grava o projeto C |
+| `-o <nome>` | Nome do executável |
+| `--diretorio-c <dir>` | Onde gravar o projeto C (padrão: `<nome>-c` ao lado da entrada) |
+| `--cc <compilador>` | Compilador C do alvo hospedeiro |
+| `--manter-temporarios` | Mantém o projeto C gerado ao compilar para o hospedeiro |
+
+### Executando no hospedeiro
+
+```sh
+./blocos                                              # interativo no terminal
+./blocos --roteiro roteiro.txt --despejar             # sem janela, entrada roteirizada
+./blocos --quadros 60                                 # sem janela, 60 quadros sem entrada
+```
+
+Controles no modo interativo: setas ou WASD; `Z`/`J`/espaço = A; `X`/`K` = B; Enter = INICIAR; `Q` sai.
+
+No **roteiro**, cada linha é um quadro, com os botões segurados naquele quadro: `^ v < >` (direções), `a b` (botões), `s` (INICIAR), `.` (nada). Um prefixo `N*` repete a linha N vezes, e `#` começa um comentário. Ao fim do roteiro, o programa imprime `quadros=N hash=XXXXXXXX` (hash da tela). Com `--despejar`, imprime também a tela como texto. O gerador aleatório é determinístico, então o mesmo roteiro dá o mesmo resultado em qualquer sistema e compilador.
+
+## A linguagem aceita
+
+O compilador aceita um subconjunto de Delégua que cabe em consoles de 8 a 64 bits sem coletor de lixo:
+
+- **Inteiros de 16 bits por padrão.** Para mudar a largura de uma variável, constante ou função (retorno e parâmetros), use os decoradores `@i8bits`, `@i16bits`, `@i32bits` e `@i64bits`:
+
+  ```delegua
+  @i32bits
+  var pontos = 0
+  ```
+
+  Um valor constante que não cabe na largura é erro de compilação. Estouros em tempo de execução seguem o C: dão a volta.
+- **Lógicos** viram inteiros (0 e 1).
+- **Vetores de tamanho fixo**, criados com um literal (`[1, 2, 3]`) ou com `jogos.criarVetor(tamanho, valor)`. O tamanho precisa ser constante. `tamanho(v)` é resolvido na compilação. No hospedeiro, um índice fora do vetor interrompe o programa citando a linha Delégua.
+- **Constantes** são avaliadas na compilação e viram `#define`.
+- **Funções** de nível superior, com recursão. Parâmetros `inteiro[]` recebem vetores.
+- **Controle de fluxo:** `se`/`senao se`/`senao`, `enquanto`, `para`, `fazer...enquanto`, `escolha`, `sustar`, `continua`, `retorna`.
+- **Operadores:** aritméticos, comparação, `e`/`ou`/`nao`, bits (`& | ^ ~ << >>`), compostos (`+=` etc.), `++`/`--`. `/` e `\` fazem divisão inteira (truncada). `**` só entre constantes.
+- **`escreva`** com números e textos literais (saída de depuração; no modo interativo aparece abaixo da tela).
+
+**Não suportado** (com erro e número da linha): textos em variáveis, números reais, dicionários, classes, funções anônimas e aninhadas, `para cada`, `tente`, e importação de outros módulos.
+
+## O módulo `jogos`
+
+```delegua
+var jogos = importar('jogos')          // ou: importar tudo como jogos de 'jogos'
+                                       // ou: importar { desenharCelula, BOTAO_A } de 'jogos'
+```
+
+A tela é uma grade de 32 × 28 células de 8 × 8 pixels (256 × 224, a resolução nativa de Mega Drive e Super Nintendo).
+
+| Membro | Descrição |
+|--------|-----------|
+| `limparTela()` | Apaga células e textos |
+| `desenharCelula(x, y, cor)` | Pinta a célula com a cor 0–15 da paleta |
+| `desenharTexto(x, y, "TEXTO")` | Escreve um texto literal a partir da célula. Acentos são removidos. |
+| `desenharNumero(x, y, n)` | Escreve um número em decimal |
+| `botao(B)` | Verdadeiro enquanto o botão estiver pressionado |
+| `botaoPressionado(B)` | Verdadeiro só no quadro em que o botão foi apertado |
+| `esperarQuadro()` | Apresenta a tela e espera o próximo quadro |
+| `quadroAtual()` | Quadros desde o início (16 bits) |
+| `criarVetor(tamanho, valor)` | Só como inicializador de variável |
+| `LARGURA_TELA`, `ALTURA_TELA` | 32 e 28 |
+| `BOTAO_CIMA`, `BOTAO_BAIXO`, `BOTAO_ESQUERDA`, `BOTAO_DIREITA`, `BOTAO_A`, `BOTAO_B`, `BOTAO_INICIAR` | Botões |
+
+`aleatorioEntre(minimo, maximo)` (global de Delégua) usa um gerador xorshift de 16 bits que dá a mesma sequência em todos os alvos. Como no interpretador, o máximo é exclusivo.
+
+Paleta padrão: 0 preto, 1 branco, 2 cinza, 3 cinza escuro, 4 vermelho, 5 laranja, 6 amarelo, 7 verde, 8 verde escuro, 9 ciano, 10 azul, 11 azul escuro, 12 roxo, 13 rosa, 14 marrom, 15 bege.
+
+## Exemplo: Blocos
+
+[`exemplos/blocos`](exemplos/blocos) traz um jogo original de blocos que caem: campo de 9 × 18; peças de dominó, trio reto, trio em canto, "U" e cruz; pontuação por linhas simultâneas. O teste [`testes/hospedeiro.test.ts`](testes/hospedeiro.test.ts) joga uma partida com [`testes/blocos/roteiro.txt`](testes/blocos/roteiro.txt) e compara a tela final com [`roteiro.esperado.txt`](testes/blocos/roteiro.esperado.txt).
+
+## Estrutura
+
+```
+fontes/
+  tradutor-c.ts            AST Delégua → C
+  intrinsecos.ts           Módulo `jogos` → funções dj_* do tempo de execução
+  compilador-c-jogos.ts    Análise, tradução, gravação do projeto C e compilação
+  verificador-toolchain.ts Procura do compilador C
+  ilc.ts                   Linha de comando
+tempo-execucao/
+  dj.h                     Interface comum a todos os alvos
+  dj_comum.c               Gerador aleatório determinístico
+  dj_hospedeiro.c          Alvo hospedeiro (terminal e modo sem janela)
+```

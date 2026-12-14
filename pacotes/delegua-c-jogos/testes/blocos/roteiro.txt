@@ -1,0 +1,22 @@
+# Roteiro de teste do Blocos (um quadro por linha; ver tempo-execucao/dj_hospedeiro.c).
+5*.
+s
+3*.
+# Primeira peça: para a esquerda e derruba.
+<
+6*<
+.
+b
+2*.
+# Segunda: gira e derruba à direita.
+a
+.
+>
+8*>
+.
+b
+2*.
+# Terceira: desce acelerando.
+20*v
+# Deixa cair sozinho até o fim da partida.
+2500*.

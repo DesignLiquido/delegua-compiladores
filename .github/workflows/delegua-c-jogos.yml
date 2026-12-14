@@ -1,0 +1,69 @@
+name: delegua-c-jogos
+
+on:
+  push:
+    branches: [principal]
+    paths:
+      - 'pacotes/delegua-c-jogos/**'
+      - '.github/workflows/delegua-c-jogos.yml'
+      - 'yarn.lock'
+  pull_request:
+    paths:
+      - 'pacotes/delegua-c-jogos/**'
+      - '.github/workflows/delegua-c-jogos.yml'
+      - 'yarn.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Traduz, compila com o compilador C de cada sistema e roda os testes sem janela.
+  # A partida roteirizada do Blocos precisa dar o mesmo resultado em gcc, clang e MSVC/MinGW.
+  testes:
+    strategy:
+      fail-fast: false
+      matrix:
+        sistema: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.sistema }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: yarn
+
+      - run: yarn install --frozen-lockfile
+
+      - name: Testes
+        working-directory: pacotes/delegua-c-jogos
+        run: yarn testes-unitarios
+
+      - name: Empacotar
+        working-directory: pacotes/delegua-c-jogos
+        run: yarn empacotar
+
+  # Gera o projeto C do Blocos (código traduzido + tempo de execução). Os jobs dos
+  # consoles (fases seguintes) partem deste artefato.
+  projeto-c:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: yarn
+
+      - run: yarn install --frozen-lockfile
+
+      - name: Gerar projeto C do Blocos
+        working-directory: pacotes/delegua-c-jogos
+        run: yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo c --diretorio-c "$RUNNER_TEMP/blocos-c"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blocos-c
+          path: ${{ runner.temp }}/blocos-c

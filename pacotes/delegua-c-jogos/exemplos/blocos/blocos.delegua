@@ -1,0 +1,324 @@
+// Blocos: jogo de blocos que caem, escrito em Delégua para delegua-c-jogos.
+//
+// Campo de 9 x 18 células. Peças: dominó, trio reto, trio em canto, "U" de cinco
+// e cruz de cinco. Linhas completas somem; cada linha a mais na mesma jogada vale mais.
+//
+// Controles: esquerda/direita movem, cima ou A gira, baixo acelera, B derruba,
+// INICIAR começa a partida.
+
+var jogos = importar('jogos')
+
+constante LARGURA = 9
+constante ALTURA = 18
+constante ORIGEM_X = 3
+constante ORIGEM_Y = 5
+constante QUANTIDADE_PECAS = 5
+constante CELULAS_POR_PECA = 5
+
+constante COR_BORDA = 3
+constante COR_FUNDO = 11
+
+constante TITULO = 0
+constante JOGANDO = 1
+constante FIM = 2
+
+// Formas: para cada peça, 5 células (dx, dy) em torno do pivô. Peças menores repetem o pivô.
+var formas: inteiro[] = [
+    0, 0,   1, 0,   0, 0,   0, 0,   0, 0,
+    -1, 0,  0, 0,   1, 0,   0, 0,   0, 0,
+    0, 0,   1, 0,   0, 1,   0, 0,   0, 0,
+    -1, 0,  0, 0,   1, 0,   -1, -1, 1, -1,
+    0, 0,   1, 0,   -1, 0,  0, 1,   0, -1
+]
+var coresPecas: inteiro[] = [13, 9, 5, 7, 12]
+
+var grade = jogos.criarVetor(LARGURA * ALTURA, 0)
+
+var estado = TITULO
+var peca = 0
+var rotacao = 0
+var pecaX = 0
+var pecaY = 0
+var proxima = 0
+var contadorQueda = 0
+var esperaLateral = 0
+var linhas = 0
+var nivel = 0
+var terminou = falso
+
+@i32bits
+var pontos = 0
+
+// ---------------------------------------------------------------------------
+// Geometria das peças
+// ---------------------------------------------------------------------------
+
+funcao celulaX(p, r, i) {
+    var x = formas[(p * CELULAS_POR_PECA + i) * 2]
+    var y = formas[(p * CELULAS_POR_PECA + i) * 2 + 1]
+    para (var k = 0; k < r; k++) {
+        var antigo = x
+        x = -y
+        y = antigo
+    }
+    retorna x
+}
+
+funcao celulaY(p, r, i) {
+    var x = formas[(p * CELULAS_POR_PECA + i) * 2]
+    var y = formas[(p * CELULAS_POR_PECA + i) * 2 + 1]
+    para (var k = 0; k < r; k++) {
+        var antigo = x
+        x = -y
+        y = antigo
+    }
+    retorna y
+}
+
+funcao ocupada(x, y) {
+    se (x < 0 ou x >= LARGURA ou y >= ALTURA) {
+        retorna verdadeiro
+    }
+    se (y < 0) {
+        retorna falso
+    }
+    retorna grade[y * LARGURA + x] != 0
+}
+
+funcao cabe(p, r, x, y) {
+    para (var i = 0; i < CELULAS_POR_PECA; i++) {
+        se (ocupada(x + celulaX(p, r, i), y + celulaY(p, r, i))) {
+            retorna falso
+        }
+    }
+    retorna verdadeiro
+}
+
+// ---------------------------------------------------------------------------
+// Regras
+// ---------------------------------------------------------------------------
+
+funcao novaPeca() {
+    peca = proxima
+    proxima = aleatorioEntre(0, QUANTIDADE_PECAS)
+    rotacao = 0
+    pecaX = LARGURA \ 2
+    pecaY = 1
+    contadorQueda = 0
+    se (nao cabe(peca, rotacao, pecaX, pecaY)) {
+        terminou = verdadeiro
+    }
+}
+
+funcao iniciarPartida() {
+    para (var i = 0; i < LARGURA * ALTURA; i++) {
+        grade[i] = 0
+    }
+    pontos = 0
+    linhas = 0
+    nivel = 0
+    terminou = falso
+    proxima = aleatorioEntre(0, QUANTIDADE_PECAS)
+    novaPeca()
+}
+
+funcao limparLinhas() {
+    var removidas = 0
+    var y = ALTURA - 1
+    enquanto (y >= 0) {
+        var cheia = verdadeiro
+        para (var x = 0; x < LARGURA; x++) {
+            se (grade[y * LARGURA + x] == 0) {
+                cheia = falso
+            }
+        }
+        se (cheia) {
+            removidas++
+            para (var acima = y; acima > 0; acima--) {
+                para (var x = 0; x < LARGURA; x++) {
+                    grade[acima * LARGURA + x] = grade[(acima - 1) * LARGURA + x]
+                }
+            }
+            para (var x = 0; x < LARGURA; x++) {
+                grade[x] = 0
+            }
+        } senao {
+            y--
+        }
+    }
+    retorna removidas
+}
+
+funcao fixarPeca() {
+    para (var i = 0; i < CELULAS_POR_PECA; i++) {
+        var x = pecaX + celulaX(peca, rotacao, i)
+        var y = pecaY + celulaY(peca, rotacao, i)
+        se (y < 0) {
+            terminou = verdadeiro
+        } senao {
+            grade[y * LARGURA + x] = coresPecas[peca]
+        }
+    }
+    var removidas = limparLinhas()
+    se (removidas > 0) {
+        // 1 linha: 10, 2 linhas: 30, 3 linhas: 60 (vezes o nível + 1).
+        pontos += removidas * (removidas + 1) \ 2 * 10 * (nivel + 1)
+        linhas += removidas
+        nivel = linhas \ 8
+    }
+    se (nao terminou) {
+        novaPeca()
+    }
+}
+
+funcao intervaloQueda() {
+    var intervalo = 30 - nivel * 3
+    se (intervalo < 4) {
+        retorna 4
+    }
+    retorna intervalo
+}
+
+funcao moverLateral(direcao) {
+    se (cabe(peca, rotacao, pecaX + direcao, pecaY)) {
+        pecaX += direcao
+    }
+}
+
+funcao girar() {
+    var novaRotacao = (rotacao + 1) % 4
+    // Tenta no lugar e, se não couber, um passo para cada lado.
+    se (cabe(peca, novaRotacao, pecaX, pecaY)) {
+        rotacao = novaRotacao
+    } senao se (cabe(peca, novaRotacao, pecaX - 1, pecaY)) {
+        rotacao = novaRotacao
+        pecaX--
+    } senao se (cabe(peca, novaRotacao, pecaX + 1, pecaY)) {
+        rotacao = novaRotacao
+        pecaX++
+    }
+}
+
+funcao passo() {
+    // Movimento lateral: imediato ao apertar, repetido enquanto segurado.
+    var direcao = 0
+    se (jogos.botao(jogos.BOTAO_ESQUERDA)) {
+        direcao = -1
+    }
+    se (jogos.botao(jogos.BOTAO_DIREITA)) {
+        direcao = 1
+    }
+    se (jogos.botaoPressionado(jogos.BOTAO_ESQUERDA) ou jogos.botaoPressionado(jogos.BOTAO_DIREITA)) {
+        moverLateral(direcao)
+        esperaLateral = 10
+    } senao se (direcao != 0) {
+        esperaLateral--
+        se (esperaLateral <= 0) {
+            moverLateral(direcao)
+            esperaLateral = 3
+        }
+    }
+
+    se (jogos.botaoPressionado(jogos.BOTAO_CIMA) ou jogos.botaoPressionado(jogos.BOTAO_A)) {
+        girar()
+    }
+
+    se (jogos.botaoPressionado(jogos.BOTAO_B)) {
+        enquanto (cabe(peca, rotacao, pecaX, pecaY + 1)) {
+            pecaY++
+            pontos += 2
+        }
+        fixarPeca()
+        retorna
+    }
+
+    contadorQueda++
+    se (jogos.botao(jogos.BOTAO_BAIXO) ou contadorQueda >= intervaloQueda()) {
+        contadorQueda = 0
+        se (cabe(peca, rotacao, pecaX, pecaY + 1)) {
+            pecaY++
+            se (jogos.botao(jogos.BOTAO_BAIXO)) {
+                pontos += 1
+            }
+        } senao {
+            fixarPeca()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Desenho
+// ---------------------------------------------------------------------------
+
+funcao desenharPeca(p, r, x, y) {
+    para (var i = 0; i < CELULAS_POR_PECA; i++) {
+        var cy = y + celulaY(p, r, i)
+        se (cy >= 0) {
+            jogos.desenharCelula(ORIGEM_X + x + celulaX(p, r, i), ORIGEM_Y + cy, coresPecas[p])
+        }
+    }
+}
+
+funcao desenharCampo() {
+    jogos.limparTela()
+    para (var y = -1; y <= ALTURA; y++) {
+        jogos.desenharCelula(ORIGEM_X - 1, ORIGEM_Y + y, COR_BORDA)
+        jogos.desenharCelula(ORIGEM_X + LARGURA, ORIGEM_Y + y, COR_BORDA)
+    }
+    para (var x = 0; x < LARGURA; x++) {
+        jogos.desenharCelula(ORIGEM_X + x, ORIGEM_Y - 1, COR_BORDA)
+        jogos.desenharCelula(ORIGEM_X + x, ORIGEM_Y + ALTURA, COR_BORDA)
+    }
+    para (var y = 0; y < ALTURA; y++) {
+        para (var x = 0; x < LARGURA; x++) {
+            var cor = grade[y * LARGURA + x]
+            se (cor == 0) {
+                cor = COR_FUNDO
+            }
+            jogos.desenharCelula(ORIGEM_X + x, ORIGEM_Y + y, cor)
+        }
+    }
+
+    jogos.desenharTexto(3, 2, "BLOCOS")
+    jogos.desenharTexto(15, 5, "PONTOS")
+    jogos.desenharNumero(15, 6, pontos)
+    jogos.desenharTexto(15, 8, "LINHAS")
+    jogos.desenharNumero(15, 9, linhas)
+    jogos.desenharTexto(15, 11, "NIVEL")
+    jogos.desenharNumero(15, 12, nivel)
+    jogos.desenharTexto(15, 14, "PROXIMA")
+    desenharPeca(proxima, 0, 13, 12)
+}
+
+// ---------------------------------------------------------------------------
+// Laço principal
+// ---------------------------------------------------------------------------
+
+enquanto (verdadeiro) {
+    se (estado == TITULO) {
+        // Sorteios descartados enquanto se espera: a partida depende do momento do INICIAR.
+        aleatorioEntre(0, QUANTIDADE_PECAS)
+        jogos.limparTela()
+        jogos.desenharTexto(13, 10, "BLOCOS")
+        jogos.desenharTexto(9, 14, "APERTE INICIAR")
+        se (jogos.botaoPressionado(jogos.BOTAO_INICIAR)) {
+            iniciarPartida()
+            estado = JOGANDO
+        }
+    } senao se (estado == JOGANDO) {
+        passo()
+        desenharCampo()
+        se (terminou) {
+            estado = FIM
+        } senao {
+            desenharPeca(peca, rotacao, pecaX, pecaY)
+        }
+    } senao {
+        desenharCampo()
+        jogos.desenharTexto(4, 13, "FIM")
+        se (jogos.botaoPressionado(jogos.BOTAO_INICIAR)) {
+            estado = TITULO
+        }
+    }
+    jogos.esperarQuadro()
+}
