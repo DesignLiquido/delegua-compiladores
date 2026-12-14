@@ -28,6 +28,6 @@
   },
   "version": "0.2.2",
   "dependencies": {
-    "@designliquido/delegua": "^1.27.0"
+    "@designliquido/delegua": "^1.31.1"
   }
 }
