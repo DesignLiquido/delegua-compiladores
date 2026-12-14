@@ -26,7 +26,7 @@
       "@release-it-plugins/workspaces": true
     }
   },
-  "version": "0.2.2",
+  "version": "0.4.0",
   "dependencies": {
     "@designliquido/delegua": "^1.31.1"
   }

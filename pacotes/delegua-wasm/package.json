@@ -1,6 +1,6 @@
 {
   "name": "delegua-wasm",
-  "version": "0.0.1",
+  "version": "0.4.0",
   "description": "Compilador Delégua para WebAssembly via WAT e wat2wasm, sem LLVM.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
