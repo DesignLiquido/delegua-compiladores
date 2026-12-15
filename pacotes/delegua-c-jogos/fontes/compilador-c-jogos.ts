@@ -4,6 +4,7 @@ import * as path from 'path';
 import { AvaliadorSintatico, Lexador } from '@designliquido/delegua';
 
 import { compilarHospedeiro, gravarProjetoC } from './alvos/alvo-hospedeiro';
+import { gerarRoteiroEmbutido } from './alvos/comum';
 import {
     construirRomMegaDrive,
     gravarProjetoMegaDrive,
@@ -18,16 +19,16 @@ import {
 } from './alvos/alvo-ps1';
 import {
     construirRomN64,
-    gerarRoteiroN64,
     gravarProjetoN64,
     MENSAGEM_AJUDA_LIBDRAGON,
     resolverModoLibdragon,
 } from './alvos/alvo-n64';
+import { construirElfPs2, gravarProjetoPs2, MENSAGEM_AJUDA_PS2SDK, resolverModoPs2sdk } from './alvos/alvo-ps2';
 import { OpcoesCompilacao, ResultadoCompilacao } from './interfaces';
 import { TradutorC } from './tradutor-c';
 import { encontrarCompiladorC, MENSAGEM_AJUDA_COMPILADOR_C } from './verificador-toolchain';
 
-export { DIRETORIO_TEMPO_EXECUCAO } from './alvos/comum';
+export { DIRETORIO_TEMPO_EXECUCAO, gerarRoteiroEmbutido } from './alvos/comum';
 export { compilarHospedeiro, gravarProjetoC } from './alvos/alvo-hospedeiro';
 
 /** Analisa e traduz código Delégua para C. Lança erro com todas as mensagens se houver problemas. */
@@ -80,6 +81,8 @@ export class CompiladorCJogos {
                 return this.compilarPs1(opcoes, nomeBase, diretorioEntrada, codigoC);
             case 'n64':
                 return this.compilarN64(opcoes, nomeBase, diretorioEntrada, codigoC);
+            case 'ps2':
+                return this.compilarPs2(opcoes, nomeBase, diretorioEntrada, codigoC);
             default:
                 return this.compilarHospedeiro(opcoes, nomeBase, diretorioEntrada, codigoC);
         }
@@ -176,15 +179,9 @@ export class CompiladorCJogos {
     ): ResultadoCompilacao {
         const diretorioProjeto = opcoes.diretorioC ?? path.join(diretorioEntrada, `${nomeBase}-n64`);
         gravarProjetoN64(diretorioProjeto, nomeBase, codigoC);
-        const argumentosMake: string[] = [];
-        if (opcoes.roteiro) {
-            try {
-                const roteiro = fs.readFileSync(opcoes.roteiro, 'utf-8');
-                fs.writeFileSync(path.join(diretorioProjeto, 'src', 'roteiro.h'), gerarRoteiroN64(roteiro), 'utf-8');
-            } catch (erro: any) {
-                return { sucesso: false, diretorioC: diretorioProjeto, erro: mensagemDeErro(erro) };
-            }
-            argumentosMake.push('ROTEIRO=1');
+        const argumentosMake = this.gravarRoteiro(opcoes, diretorioProjeto);
+        if (typeof argumentosMake === 'string') {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: argumentosMake };
         }
         if (opcoes.semRom) {
             return { sucesso: true, diretorioC: diretorioProjeto };
@@ -202,6 +199,52 @@ export class CompiladorCJogos {
             return { sucesso: true, caminhoBinario: destino, diretorioC: diretorioProjeto };
         } catch (erro: any) {
             return { sucesso: false, diretorioC: diretorioProjeto, erro: mensagemDeErro(erro) };
+        }
+    }
+
+    private compilarPs2(
+        opcoes: OpcoesCompilacao,
+        nomeBase: string,
+        diretorioEntrada: string,
+        codigoC: string
+    ): ResultadoCompilacao {
+        const diretorioProjeto = opcoes.diretorioC ?? path.join(diretorioEntrada, `${nomeBase}-ps2`);
+        gravarProjetoPs2(diretorioProjeto, nomeBase, codigoC);
+        const argumentosMake = this.gravarRoteiro(opcoes, diretorioProjeto);
+        if (typeof argumentosMake === 'string') {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: argumentosMake };
+        }
+        if (opcoes.semRom) {
+            return { sucesso: true, diretorioC: diretorioProjeto };
+        }
+
+        const modo = resolverModoPs2sdk(opcoes.sdk);
+        if (!modo) {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: MENSAGEM_AJUDA_PS2SDK };
+        }
+
+        try {
+            const elf = construirElfPs2(diretorioProjeto, modo, argumentosMake);
+            const destino = path.join(diretorioEntrada, `${opcoes.nomeSaida ?? nomeBase}.elf`);
+            fs.copyFileSync(elf, destino);
+            return { sucesso: true, caminhoBinario: destino, diretorioC: diretorioProjeto };
+        } catch (erro: any) {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: mensagemDeErro(erro) };
+        }
+    }
+
+    /**
+     * Alvos com roteiro embutido (n64, ps2): grava `src/roteiro.h` e retorna os argumentos
+     * do make, ou a mensagem de erro.
+     */
+    private gravarRoteiro(opcoes: OpcoesCompilacao, diretorioProjeto: string): string[] | string {
+        if (!opcoes.roteiro) return [];
+        try {
+            const roteiro = fs.readFileSync(opcoes.roteiro, 'utf-8');
+            fs.writeFileSync(path.join(diretorioProjeto, 'src', 'roteiro.h'), gerarRoteiroEmbutido(roteiro), 'utf-8');
+            return ['ROTEIRO=1'];
+        } catch (erro: any) {
+            return mensagemDeErro(erro);
         }
     }
 }

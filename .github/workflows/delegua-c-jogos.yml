@@ -222,3 +222,54 @@ jobs:
             ${{ runner.temp }}/blocos.z64
             ${{ runner.temp }}/blocos-roteiro.z64
             ${{ runner.temp }}/ares
+
+  ps2:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: yarn
+
+      # --ignore-scripts: o monorepo inclui o llvm-bindings (delegua-nativo), que exige LLVM para compilar.
+      - run: yarn install --frozen-lockfile --ignore-scripts
+
+      - name: Compilar ELFs do Blocos (ps2sdk via Docker)
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo ps2 --sdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-ps2"
+          test "$(head -c 4 exemplos/blocos/blocos.elf | od -An -c | tr -d ' ')" = "177ELF"
+          cp exemplos/blocos/blocos.elf "$RUNNER_TEMP/blocos.elf"
+          # Mesmo jogo com o roteiro dos testes do hospedeiro embutido no lugar do controle.
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo ps2 --sdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-ps2-roteiro" --roteiro testes/blocos/roteiro.txt -o blocos-roteiro
+          mkdir -p "$RUNNER_TEMP/play"
+          cp exemplos/blocos/blocos-roteiro.elf "$RUNNER_TEMP/play/blocos-roteiro.elf"
+
+      # AutoTest do Play! (compilado de um commit fixo; BIOS em HLE, GS nulo). O ELF com roteiro
+      # imprime o hash e a tela final, que devem ser idênticos aos do alvo hospedeiro.
+      - name: Teste no emulador Play!
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          docker build -t delegua-c-jogos/play-autotest testes/ps2
+          # O AutoTest compara <elf>.result com <elf>.expected e imprime SUCCEEDED ou FAILED.
+          { tr -d '\r' < testes/blocos/roteiro.esperado.txt; echo "FIM DO ROTEIRO"; } \
+            > "$RUNNER_TEMP/play/blocos-roteiro.expected"
+          timeout 900 docker run --rm -v "$RUNNER_TEMP/play:/testes" delegua-c-jogos/play-autotest /testes \
+            | tee "$RUNNER_TEMP/play/autotest.log"
+          grep -q "SUCCEEDED" "$RUNNER_TEMP/play/autotest.log"
+          sed -n '/^quadros=/,/^FIM DO ROTEIRO/p' "$RUNNER_TEMP/play/blocos-roteiro.result" | sed '$d' | tr -d '\r' \
+            > "$RUNNER_TEMP/play/tela.txt"
+          tr -d '\r' < testes/blocos/roteiro.esperado.txt | diff - "$RUNNER_TEMP/play/tela.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blocos-ps2
+          path: |
+            ${{ runner.temp }}/blocos.elf
+            ${{ runner.temp }}/play

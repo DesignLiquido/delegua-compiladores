@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { CompiladorCJogos, gerarRoteiroN64, IMAGEM_LIBDRAGON } from '../fontes';
+import { CompiladorCJogos, gerarRoteiroEmbutido, IMAGEM_LIBDRAGON } from '../fontes';
 
 /**
  * Geração do projeto libdragon. A compilação da ROM (Docker) e o teste no
@@ -56,13 +56,13 @@ describe('Alvo n64', () => {
     });
 
     it('converte roteiros com a mesma semântica do hospedeiro', () => {
-        const cabecalho = gerarRoteiroN64('# comentário\n\n  2*<a\n^v>b s  # fim\n0*s\n.\n');
+        const cabecalho = gerarRoteiroEmbutido('# comentário\n\n  2*<a\n^v>b s  # fim\n0*s\n.\n');
         expect(cabecalho).toContain('#define DJ_TAMANHO_ROTEIRO 4u');
         expect(cabecalho).toContain('static const uint8_t dj_roteiro[4] = {\n    20, 20, 107, 0,\n};');
     });
 
     it('roteiro vazio gera vetor válido com tamanho 0', () => {
-        const cabecalho = gerarRoteiroN64('# nada\n');
+        const cabecalho = gerarRoteiroEmbutido('# nada\n');
         expect(cabecalho).toContain('#define DJ_TAMANHO_ROTEIRO 0u');
         expect(cabecalho).toContain('dj_roteiro[1]');
     });
@@ -71,7 +71,7 @@ describe('Alvo n64', () => {
         const roteiro = fs.readFileSync(path.join(__dirname, 'blocos', 'roteiro.txt'), 'utf-8');
         const esperado = fs.readFileSync(path.join(__dirname, 'blocos', 'roteiro.esperado.txt'), 'utf-8');
         const quadros = /quadros=(\d+)/.exec(esperado)![1];
-        expect(gerarRoteiroN64(roteiro)).toContain(`#define DJ_TAMANHO_ROTEIRO ${quadros}u`);
+        expect(gerarRoteiroEmbutido(roteiro)).toContain(`#define DJ_TAMANHO_ROTEIRO ${quadros}u`);
     });
 
     it('a imagem Docker confere o toolchain por SHA-256 e fixa o commit do libdragon', () => {
