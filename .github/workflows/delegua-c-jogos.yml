@@ -1,0 +1,321 @@
+name: delegua-c-jogos
+
+on:
+  push:
+    paths:
+      - 'pacotes/delegua-c-jogos/**'
+      - '.github/workflows/delegua-c-jogos.yml'
+      - 'yarn.lock'
+  pull_request:
+    paths:
+      - 'pacotes/delegua-c-jogos/**'
+      - '.github/workflows/delegua-c-jogos.yml'
+      - 'yarn.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Traduz, compila com o compilador C de cada sistema e roda os testes sem janela.
+  # A partida roteirizada do Blocos precisa dar o mesmo resultado em gcc, clang e MSVC/MinGW.
+  testes:
+    strategy:
+      fail-fast: false
+      matrix:
+        sistema: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.sistema }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: yarn
+
+      # --ignore-scripts: o monorepo inclui o llvm-bindings (delegua-nativo), que exige LLVM para compilar.
+      - run: yarn install --frozen-lockfile --ignore-scripts
+
+      - name: Testes
+        working-directory: pacotes/delegua-c-jogos
+        run: yarn testes-unitarios
+
+      - name: Empacotar
+        working-directory: pacotes/delegua-c-jogos
+        run: yarn empacotar
+
+  # Gera o projeto C do Blocos (código traduzido + tempo de execução). Os jobs dos
+  # consoles (fases seguintes) partem deste artefato.
+  projeto-c:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: yarn
+
+      # --ignore-scripts: o monorepo inclui o llvm-bindings (delegua-nativo), que exige LLVM para compilar.
+      - run: yarn install --frozen-lockfile --ignore-scripts
+
+      - name: Gerar projeto C do Blocos
+        working-directory: pacotes/delegua-c-jogos
+        run: yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo c --diretorio-c "$RUNNER_TEMP/blocos-c"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blocos-c
+          path: ${{ runner.temp }}/blocos-c
+
+  # Fase 2: ROM de Mega Drive com a imagem oficial do SGDK (fixada por digest em
+  # fontes/alvos/alvo-megadrive.ts) e teste de fumaça no MAME: aperta START, move,
+  # derruba uma peça e confere pixels da tela (testes/megadrive/blocos.lua).
+  megadrive:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: yarn
+
+      # --ignore-scripts: o monorepo inclui o llvm-bindings (delegua-nativo), que exige LLVM para compilar.
+      - run: yarn install --frozen-lockfile --ignore-scripts
+
+      - name: Compilar ROM do Blocos (SGDK via Docker)
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo megadrive --sdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-megadrive"
+          cp exemplos/blocos/blocos.bin "$RUNNER_TEMP/blocos.bin"
+
+      - name: Instalar MAME
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mame
+
+      - name: Teste de fumaça no MAME
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          mkdir -p "$RUNNER_TEMP/capturas"
+          /usr/games/mame genesis -cart "$RUNNER_TEMP/blocos.bin" \
+            -video none -sound none -nothrottle -skip_gameinfo -seconds_to_run 60 \
+            -autoboot_script testes/megadrive/blocos.lua \
+            -snapshot_directory "$RUNNER_TEMP/capturas" \
+            -nvram_directory "$RUNNER_TEMP/mame" -cfg_directory "$RUNNER_TEMP/mame" \
+            2>&1 | tee "$RUNNER_TEMP/mame.log"
+          grep -q "RESULTADO SUCESSO" "$RUNNER_TEMP/mame.log"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blocos-megadrive
+          path: |
+            ${{ runner.temp }}/blocos.bin
+            ${{ runner.temp }}/capturas
+            ${{ runner.temp }}/mame.log
+
+  # Fase 3: PS-EXE de PlayStation com PSn00bSDK 0.24 (imagem Docker construída a partir
+  # de tempo-execucao/ps1/Dockerfile, com os downloads conferidos por SHA-256).
+  ps1:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: yarn
+
+      # --ignore-scripts: o monorepo inclui o llvm-bindings (delegua-nativo), que exige LLVM para compilar.
+      - run: yarn install --frozen-lockfile --ignore-scripts
+
+      - name: Compilar PS-EXE do Blocos (PSn00bSDK via Docker)
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo ps1 --sdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-ps1"
+          head -c 8 exemplos/blocos/blocos.ps-exe | grep -q "PS-X EXE"
+          cp exemplos/blocos/blocos.ps-exe "$RUNNER_TEMP/blocos.ps-exe"
+
+      # PCSX-Redux traz o OpenBIOS (BIOS livre), dispensando a BIOS da Sony. Versão fixada:
+      # build 963 do canal dev (https://distrib.app/storage/manifests/pcsx-redux/dev-linux-x64/manifest-963.json).
+      - name: Instalar PCSX-Redux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri
+          curl -fsSL -o "$RUNNER_TEMP/redux.zip" \
+            "https://distrib.app/storage/assets/2e8/f91/ced/547d4d0e57ff1f5ef80f161f77d4b975e2080b29c3a54647391679f/PCSX-Redux-a6d69045-linux-x86_64.zip"
+          echo "e26ccdd1adba91298cebda7487ab9b0d4eaade63  $RUNNER_TEMP/redux.zip" | sha1sum -c -
+          cd "$RUNNER_TEMP" && unzip -q redux.zip && chmod +x PCSX-Redux-HEAD-x86_64.AppImage
+          ./PCSX-Redux-HEAD-x86_64.AppImage --appimage-extract > /dev/null && mv squashfs-root redux
+
+      - name: Teste de fumaça no PCSX-Redux
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          mkdir -p "$RUNNER_TEMP/capturas-ps1"
+          REDUX="$RUNNER_TEMP/redux"
+          DJ_CAPTURAS="$RUNNER_TEMP/capturas-ps1" timeout 300 xvfb-run -a "$REDUX/AppRun" \
+            -no-ui -run -softgpu -noupdate \
+            -bios "$REDUX/usr/share/pcsx-redux/resources/openbios.bin" \
+            -loadexe "$RUNNER_TEMP/blocos.ps-exe" -dofile testes/ps1/blocos.lua \
+            2>&1 | tee "$RUNNER_TEMP/redux.log"
+          grep -q "RESULTADO SUCESSO" "$RUNNER_TEMP/redux.log"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blocos-ps1
+          path: |
+            ${{ runner.temp }}/blocos.ps-exe
+            ${{ runner.temp }}/capturas-ps1
+            ${{ runner.temp }}/redux.log
+
+  n64:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: yarn
+
+      # --ignore-scripts: o monorepo inclui o llvm-bindings (delegua-nativo), que exige LLVM para compilar.
+      - run: yarn install --frozen-lockfile --ignore-scripts
+
+      - name: Compilar ROMs do Blocos (libdragon via Docker)
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo n64 --sdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-n64"
+          test "$(head -c 4 exemplos/blocos/blocos.z64 | od -An -tx1 | tr -d ' ')" = "80371240"
+          cp exemplos/blocos/blocos.z64 "$RUNNER_TEMP/blocos.z64"
+          # Mesma ROM com o roteiro dos testes do hospedeiro embutido no lugar do controle.
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo n64 --sdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-n64-roteiro" --roteiro testes/blocos/roteiro.txt -o blocos-roteiro
+          cp exemplos/blocos/blocos-roteiro.z64 "$RUNNER_TEMP/blocos-roteiro.z64"
+
+      # ares (pacote do Ubuntu 26.04, sem BIOS) com Xvfb e Vulkan por software. A ROM com roteiro
+      # imprime via ISViewer o hash e a tela final, que devem ser idênticos aos do alvo hospedeiro.
+      - name: Teste no emulador ares
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          docker build -t delegua-c-jogos/ares-teste testes/ares
+          mkdir -p "$RUNNER_TEMP/ares"
+          docker run --rm -v "$RUNNER_TEMP:/rom" -v "$RUNNER_TEMP/ares:/saida" \
+            delegua-c-jogos/ares-teste /rom/blocos-roteiro.z64 /saida 400
+          sed -n '/^quadros=/,/^FIM DO ROTEIRO/p' "$RUNNER_TEMP/ares/ares.log" | sed '$d' | tr -d '\r' > "$RUNNER_TEMP/ares/tela.txt"
+          tr -d '\r' < testes/blocos/roteiro.esperado.txt | diff - "$RUNNER_TEMP/ares/tela.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blocos-n64
+          path: |
+            ${{ runner.temp }}/blocos.z64
+            ${{ runner.temp }}/blocos-roteiro.z64
+            ${{ runner.temp }}/ares
+
+  ps2:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: yarn
+
+      # --ignore-scripts: o monorepo inclui o llvm-bindings (delegua-nativo), que exige LLVM para compilar.
+      - run: yarn install --frozen-lockfile --ignore-scripts
+
+      - name: Compilar ELFs do Blocos (ps2sdk via Docker)
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo ps2 --sdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-ps2"
+          test "$(head -c 4 exemplos/blocos/blocos.elf | od -An -c | tr -d ' ')" = "177ELF"
+          cp exemplos/blocos/blocos.elf "$RUNNER_TEMP/blocos.elf"
+          # Mesmo jogo com o roteiro dos testes do hospedeiro embutido no lugar do controle.
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo ps2 --sdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-ps2-roteiro" --roteiro testes/blocos/roteiro.txt -o blocos-roteiro
+          mkdir -p "$RUNNER_TEMP/play"
+          cp exemplos/blocos/blocos-roteiro.elf "$RUNNER_TEMP/play/blocos-roteiro.elf"
+
+      # AutoTest do Play! (compilado de um commit fixo; BIOS em HLE, GS nulo). O ELF com roteiro
+      # imprime o hash e a tela final, que devem ser idênticos aos do alvo hospedeiro.
+      - name: Teste no emulador Play!
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          docker build -t delegua-c-jogos/play-autotest testes/ps2
+          # O AutoTest compara <elf>.result com <elf>.expected e imprime SUCCEEDED ou FAILED.
+          { tr -d '\r' < testes/blocos/roteiro.esperado.txt; echo "FIM DO ROTEIRO"; } \
+            > "$RUNNER_TEMP/play/blocos-roteiro.expected"
+          timeout 900 docker run --rm -v "$RUNNER_TEMP/play:/testes" delegua-c-jogos/play-autotest /testes \
+            | tee "$RUNNER_TEMP/play/autotest.log"
+          grep -q "SUCCEEDED" "$RUNNER_TEMP/play/autotest.log"
+          sed -n '/^quadros=/,/^FIM DO ROTEIRO/p' "$RUNNER_TEMP/play/blocos-roteiro.result" | sed '$d' | tr -d '\r' \
+            > "$RUNNER_TEMP/play/tela.txt"
+          tr -d '\r' < testes/blocos/roteiro.esperado.txt | diff - "$RUNNER_TEMP/play/tela.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blocos-ps2
+          path: |
+            ${{ runner.temp }}/blocos.elf
+            ${{ runner.temp }}/play
+
+  snes:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: yarn
+
+      # --ignore-scripts: o monorepo inclui o llvm-bindings (delegua-nativo), que exige LLVM para compilar.
+      - run: yarn install --frozen-lockfile --ignore-scripts
+
+      - name: Compilar ROMs do Blocos (PVSnesLib via Docker)
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo snes --sdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-snes"
+          test "$(stat -c %s exemplos/blocos/blocos.sfc)" -ge 131072
+          cp exemplos/blocos/blocos.sfc "$RUNNER_TEMP/blocos.sfc"
+          # Mesma ROM com o roteiro dos testes do hospedeiro embutido no lugar do controle.
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo snes --sdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-snes-roteiro" --roteiro testes/blocos/roteiro.txt -o blocos-roteiro
+          cp exemplos/blocos/blocos-roteiro.sfc "$RUNNER_TEMP/blocos-roteiro.sfc"
+
+      # ares (sem BIOS) não mostra a porta de depuração do no$sns, então a tela final capturada
+      # é conferida célula a célula com a tela esperada do alvo hospedeiro.
+      - name: Teste no emulador ares
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          docker build -t delegua-c-jogos/ares-teste testes/ares
+          mkdir -p "$RUNNER_TEMP/ares"
+          docker run --rm -v "$RUNNER_TEMP:/rom" -v "$RUNNER_TEMP/ares:/saida" \
+            delegua-c-jogos/ares-teste /rom/blocos-roteiro.sfc /saida 150 "Super Famicom"
+          node testes/snes/conferir-tela.js "$RUNNER_TEMP/ares/tela.ppm" testes/blocos/roteiro.esperado.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blocos-snes
+          path: |
+            ${{ runner.temp }}/blocos.sfc
+            ${{ runner.temp }}/blocos-roteiro.sfc
+            ${{ runner.temp }}/ares
