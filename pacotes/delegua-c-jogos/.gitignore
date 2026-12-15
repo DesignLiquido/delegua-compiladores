@@ -3,11 +3,13 @@ exemplos/**/*-megadrive/
 exemplos/**/*-ps1/
 exemplos/**/*-n64/
 exemplos/**/*-ps2/
+exemplos/**/*-psp/
 exemplos/**/*-snes/
 exemplos/**/*.exe
 exemplos/**/*.bin
 exemplos/**/*.ps-exe
 exemplos/**/*.z64
 exemplos/**/*.elf
+exemplos/**/*.pbp
 exemplos/**/*.sfc
 exemplos/blocos/blocos

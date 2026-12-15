@@ -14,7 +14,7 @@ const CORES = {
     negrito: '\x1b[1m',
 };
 
-const ALVOS: AlvoJogos[] = ['hospedeiro', 'megadrive', 'snes', 'ps1', 'n64', 'ps2', 'c'];
+const ALVOS: AlvoJogos[] = ['hospedeiro', 'megadrive', 'snes', 'ps1', 'n64', 'ps2', 'psp', 'c'];
 
 function exibirAjuda() {
     console.log(`${CORES.negrito}delegua-c-jogos${CORES.reset}: Delégua → C → jogos\n`);
@@ -27,6 +27,7 @@ function exibirAjuda() {
     console.log('                          ps1: PS-EXE de PlayStation via PSn00bSDK (local ou Docker)');
     console.log('                          n64: ROM de Nintendo 64 via libdragon (local ou Docker)');
     console.log('                          ps2: ELF de PlayStation 2 via ps2sdk e gsKit (local ou Docker)');
+    console.log('                          psp: EBOOT.PBP de PlayStation Portable via pspsdk (local ou Docker)');
     console.log('                          c: só gera o projeto C portável');
     console.log('  -o <nome>               Nome do executável ou da ROM de saída');
     console.log('  --diretorio-c <dir>     Onde gravar o projeto C (padrão: <nome>-c ao lado da entrada)');
@@ -34,7 +35,7 @@ function exibirAjuda() {
     console.log('  --manter-temporarios    Mantém o projeto C gerado ao compilar para o hospedeiro');
     console.log('  --sdk <local|docker>    Consoles: SDK instalado ou Docker (padrão: local se detectado)');
     console.log('  --sem-rom               Consoles: só gera o projeto, sem compilar a ROM');
-    console.log('  --roteiro <arquivo>     n64/ps2/snes: embute um roteiro de botões no lugar do controle (testes)');
+    console.log('  --roteiro <arquivo>     n64/ps2/psp/snes: embute um roteiro de botões no lugar do controle (testes)');
 }
 
 function lerArgumentos(argumentos: string[]): OpcoesCompilacao | string {
@@ -116,7 +117,7 @@ async function principal() {
         process.exit(1);
     }
     if (resultado.caminhoBinario) {
-        const rotulo = /\.(bin|sfc|ps-exe|z64|elf)$/.test(resultado.caminhoBinario) ? 'ROM' : 'Executável';
+        const rotulo = /\.(bin|sfc|ps-exe|z64|elf|pbp)$/.test(resultado.caminhoBinario) ? 'ROM' : 'Executável';
         console.log(`${CORES.verde}✓ ${rotulo}: ${resultado.caminhoBinario}${CORES.reset}`);
     }
     if (resultado.diretorioC) {

@@ -1,6 +1,6 @@
 # `delegua-c-jogos`
 
-Compilador Delégua → C para jogos. O C gerado é portável e usa um tempo de execução pequeno (`tempo-execucao/dj.h`). Com o SDK de cada console, ele vira ROM de Mega Drive, Super Nintendo, PlayStation 1 e 2 e Nintendo 64.
+Compilador Delégua → C para jogos. O C gerado é portável e usa um tempo de execução pequeno (`tempo-execucao/dj.h`). Com o SDK de cada console, ele vira ROM de Mega Drive, Super Nintendo, PlayStation 1, 2 e Portable (PSP) e Nintendo 64.
 
 **Alvos prontos:**
 
@@ -10,6 +10,7 @@ Compilador Delégua → C para jogos. O C gerado é portável e usa um tempo de 
 - **ps1**: executável de PlayStation (PS-EXE) via [PSn00bSDK](https://github.com/Lameguy64/PSn00bSDK).
 - **n64**: ROM de Nintendo 64 (`.z64`) via [libdragon](https://github.com/DragonMinded/libdragon).
 - **ps2**: executável de PlayStation 2 (ELF) via [ps2sdk](https://github.com/ps2dev/ps2sdk) e [gsKit](https://github.com/ps2dev/gsKit).
+- **psp**: executável de PlayStation Portable (`EBOOT.PBP`) via [pspsdk](https://github.com/pspdev/pspsdk).
 
 **Pipeline:** código Delégua → C (`<nome>.c` + tempo de execução) → compilador C (`gcc`/`clang`) ou SDK do console.
 
@@ -33,6 +34,9 @@ Compilador Delégua → C para jogos. O C gerado é portável e usa um tempo de 
 - Para o alvo ps2, um dos dois:
   - Docker. A imagem é construída na primeira vez a partir de [`tempo-execucao/ps2/Dockerfile`](tempo-execucao/ps2/Dockerfile): a imagem oficial `ghcr.io/ps2dev/ps2dev`, fixada por digest, mais o `make`.
   - O ps2dev instalado (ps2sdk e gsKit), com `PS2SDK` e `GSKIT` definidas.
+- Para o alvo psp, um dos dois:
+  - Docker. A imagem é construída na primeira vez a partir de [`tempo-execucao/psp/Dockerfile`](tempo-execucao/psp/Dockerfile): a imagem oficial `pspdev/pspdev`, fixada por digest.
+  - O pspdev/pspsdk instalado, com `PSPDEV` definida (`psp-config` e `make` no `PATH`).
 
 ## Uso
 
@@ -43,19 +47,20 @@ npx delegua-c-jogos blocos.delegua --alvo snes              # ROM de Super Ninte
 npx delegua-c-jogos blocos.delegua --alvo ps1               # executável de PlayStation (blocos.ps-exe)
 npx delegua-c-jogos blocos.delegua --alvo n64               # ROM de Nintendo 64 (blocos.z64)
 npx delegua-c-jogos blocos.delegua --alvo ps2               # executável de PlayStation 2 (blocos.elf)
+npx delegua-c-jogos blocos.delegua --alvo psp               # executável de PlayStation Portable (blocos.pbp)
 npx delegua-c-jogos blocos.delegua --alvo c                 # só o projeto C portável
 ```
 
 | Opção | Descrição |
 |-------|-----------|
-| `--alvo <hospedeiro\|megadrive\|snes\|ps1\|n64\|ps2\|c>` | `hospedeiro` (padrão) compila um executável; `megadrive`, `snes`, `ps1`, `n64` e `ps2` compilam para o console; `c` só grava o projeto C portável |
+| `--alvo <hospedeiro\|megadrive\|snes\|ps1\|n64\|ps2\|psp\|c>` | `hospedeiro` (padrão) compila um executável; `megadrive`, `snes`, `ps1`, `n64`, `ps2` e `psp` compilam para o console; `c` só grava o projeto C portável |
 | `-o <nome>` | Nome do executável ou da ROM |
 | `--diretorio-c <dir>` | Onde gravar o projeto C (padrão: `<nome>-c` ao lado da entrada) |
 | `--cc <compilador>` | Compilador C do alvo hospedeiro |
 | `--manter-temporarios` | Mantém o projeto C gerado ao compilar para o hospedeiro |
-| `--sdk <local\|docker>` | Consoles: SDK instalado ou Docker. Padrão: `local` se detectado (`GDK` para o SGDK, `PVSNESLIB_HOME` para o PVSnesLib, `PSN00BSDK_LIBS` para o PSn00bSDK, `N64_INST` para o libdragon, `PS2SDK` e `GSKIT` para o ps2sdk), senão `docker` |
-| `--sem-rom` | Consoles: só gera o projeto (`<nome>-megadrive/` com SGDK, `<nome>-snes/` com Makefile do PVSnesLib, `<nome>-ps1/` com CMake do PSn00bSDK, `<nome>-n64/` com Makefile do libdragon, `<nome>-ps2/` com Makefile do ps2sdk) |
-| `--roteiro <arquivo>` | `snes`, `n64` e `ps2`: embute no executável um roteiro no formato do hospedeiro, no lugar do controle (para testes; veja abaixo) |
+| `--sdk <local\|docker>` | Consoles: SDK instalado ou Docker. Padrão: `local` se detectado (`GDK` para o SGDK, `PVSNESLIB_HOME` para o PVSnesLib, `PSN00BSDK_LIBS` para o PSn00bSDK, `N64_INST` para o libdragon, `PS2SDK` e `GSKIT` para o ps2sdk, `PSPDEV` para o pspsdk), senão `docker` |
+| `--sem-rom` | Consoles: só gera o projeto (`<nome>-megadrive/` com SGDK, `<nome>-snes/` com Makefile do PVSnesLib, `<nome>-ps1/` com CMake do PSn00bSDK, `<nome>-n64/` com Makefile do libdragon, `<nome>-ps2/` com Makefile do ps2sdk, `<nome>-psp/` com Makefile do pspsdk) |
+| `--roteiro <arquivo>` | `snes`, `n64`, `ps2` e `psp`: embute no executável um roteiro no formato do hospedeiro, no lugar do controle (para testes; veja abaixo) |
 
 ### Executando no hospedeiro
 
@@ -166,6 +171,18 @@ docker run --rm -v "$PWD/play:/testes" delegua-c-jogos/play-autotest /testes
 cat play/blocos-roteiro.result
 ```
 
+### PlayStation Portable (PSP)
+
+O executável usa a resolução nativa do console (480 × 272, 32 bits por pixel) com dois buffers na VRAM.
+
+- **Pintura:** a cada `esperarQuadro()`, a CPU pinta a grade de 32 × 28 células de 8 × 8 pixels (256 × 224) centralizada no buffer livre, com a fonte 8 × 8 da `libpspdebug` do pspsdk, e troca os buffers no retraço vertical (`sceDisplayWaitVblankStart`).
+
+Controle: direcional; X e □ = `BOTAO_A`; O e △ = `BOTAO_B`; START = `BOTAO_INICIAR`. O botão HOME encerra o jogo via callback do kernel. `escreva` vai para a saída padrão (`printf`).
+
+O resultado é um `EBOOT.PBP` (copiado como `<nome>.pbp`), que emuladores como o [PPSSPP](https://www.ppsspp.org/) carregam direto. Para rodar num PSP, copie o arquivo como `PSP/GAME/<nome>/EBOOT.PBP` no Memory Stick.
+
+Com `--roteiro`, o executável lê os botões de um roteiro embutido; ao fim, imprime `quadros=N hash=XXXXXXXX` e a tela como texto na saída padrão e termina.
+
 ## A linguagem aceita
 
 O compilador aceita um subconjunto de Delégua que cabe em consoles de 8 a 64 bits sem coletor de lixo:
@@ -226,7 +243,7 @@ fontes/
   tradutor-c.ts            AST Delégua → C
   intrinsecos.ts           Módulo `jogos` → funções dj_* do tempo de execução
   compilador-c-jogos.ts    Análise, tradução e despacho para o alvo
-  alvos/                   Projeto e compilação de cada alvo (hospedeiro, megadrive, snes, ps1, n64, ps2)
+  alvos/                   Projeto e compilação de cada alvo (hospedeiro, megadrive, snes, ps1, n64, ps2, psp)
   verificador-toolchain.ts Procura do compilador C
   ilc.ts                   Linha de comando
 tempo-execucao/
@@ -242,4 +259,6 @@ tempo-execucao/
   n64/                     Makefile e Dockerfile do libdragon
   dj_ps2.c                 Alvo PlayStation 2 (ps2sdk + gsKit)
   ps2/                     Makefile e Dockerfile do ps2sdk
+  dj_psp.c                 Alvo PlayStation Portable (pspsdk)
+  psp/                     Makefile e Dockerfile do pspsdk
 ```

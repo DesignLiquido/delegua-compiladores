@@ -24,6 +24,7 @@ import {
     resolverModoLibdragon,
 } from './alvos/alvo-n64';
 import { construirElfPs2, gravarProjetoPs2, MENSAGEM_AJUDA_PS2SDK, resolverModoPs2sdk } from './alvos/alvo-ps2';
+import { construirPbpPsp, gravarProjetoPsp, MENSAGEM_AJUDA_PSPSDK, resolverModoPspsdk } from './alvos/alvo-psp';
 import { construirRomSnes, gravarProjetoSnes, MENSAGEM_AJUDA_PVSNESLIB, resolverModoPvsneslib } from './alvos/alvo-snes';
 import { OpcoesCompilacao, ResultadoCompilacao } from './interfaces';
 import { TradutorC } from './tradutor-c';
@@ -84,6 +85,8 @@ export class CompiladorCJogos {
                 return this.compilarN64(opcoes, nomeBase, diretorioEntrada, codigoC);
             case 'ps2':
                 return this.compilarPs2(opcoes, nomeBase, diretorioEntrada, codigoC);
+            case 'psp':
+                return this.compilarPsp(opcoes, nomeBase, diretorioEntrada, codigoC);
             case 'snes':
                 return this.compilarSnes(opcoes, nomeBase, diretorioEntrada, codigoC);
             default:
@@ -230,6 +233,37 @@ export class CompiladorCJogos {
             const elf = construirElfPs2(diretorioProjeto, modo, argumentosMake);
             const destino = path.join(diretorioEntrada, `${opcoes.nomeSaida ?? nomeBase}.elf`);
             fs.copyFileSync(elf, destino);
+            return { sucesso: true, caminhoBinario: destino, diretorioC: diretorioProjeto };
+        } catch (erro: any) {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: mensagemDeErro(erro) };
+        }
+    }
+
+    private compilarPsp(
+        opcoes: OpcoesCompilacao,
+        nomeBase: string,
+        diretorioEntrada: string,
+        codigoC: string
+    ): ResultadoCompilacao {
+        const diretorioProjeto = opcoes.diretorioC ?? path.join(diretorioEntrada, `${nomeBase}-psp`);
+        gravarProjetoPsp(diretorioProjeto, nomeBase, codigoC);
+        const argumentosMake = this.gravarRoteiro(opcoes, diretorioProjeto);
+        if (typeof argumentosMake === 'string') {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: argumentosMake };
+        }
+        if (opcoes.semRom) {
+            return { sucesso: true, diretorioC: diretorioProjeto };
+        }
+
+        const modo = resolverModoPspsdk(opcoes.sdk);
+        if (!modo) {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: MENSAGEM_AJUDA_PSPSDK };
+        }
+
+        try {
+            const pbp = construirPbpPsp(diretorioProjeto, modo, argumentosMake);
+            const destino = path.join(diretorioEntrada, `${opcoes.nomeSaida ?? nomeBase}.pbp`);
+            fs.copyFileSync(pbp, destino);
             return { sucesso: true, caminhoBinario: destino, diretorioC: diretorioProjeto };
         } catch (erro: any) {
             return { sucesso: false, diretorioC: diretorioProjeto, erro: mensagemDeErro(erro) };
