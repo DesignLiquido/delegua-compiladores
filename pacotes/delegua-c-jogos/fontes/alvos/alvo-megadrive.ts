@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 
-import { DIRETORIO_TEMPO_EXECUCAO } from './comum';
+import { ambienteDocker, argumentosDockerRun, DIRETORIO_TEMPO_EXECUCAO } from './comum';
 
 /**
  * Imagem Docker oficial do SGDK, fixada por digest para builds reprodutíveis.
@@ -60,10 +60,9 @@ export function construirRomMegaDrive(diretorio: string, modo: 'local' | 'docker
         const make = process.platform === 'win32' ? path.join(sgdk, 'bin', 'make.exe') : 'make';
         execFileSync(make, ['-f', path.join(sgdk, 'makefile.gen')], { cwd: diretorio, stdio: 'pipe' });
     } else {
-        execFileSync('docker', ['run', '--rm', '-v', `${path.resolve(diretorio)}:/src`, IMAGEM_SGDK], {
+        execFileSync('docker', [...argumentosDockerRun(diretorio, '/src'), IMAGEM_SGDK], {
             stdio: 'pipe',
-            // No Git Bash do Windows, impede a conversão de ":/src" em caminho do Windows.
-            env: { ...process.env, MSYS_NO_PATHCONV: '1' },
+            env: ambienteDocker(),
         });
     }
     const rom = path.join(diretorio, 'out', 'rom.bin');
