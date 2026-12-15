@@ -6,8 +6,9 @@ Compilador Delégua → C para jogos. O C gerado é portável e usa um tempo de 
 
 - **hospedeiro**: executável para Windows, Linux e macOS, com modo interativo no terminal e modo sem janela para testes.
 - **megadrive**: ROM de Mega Drive / Genesis via [SGDK](https://github.com/Stephane-D/SGDK).
+- **ps1**: executável de PlayStation (PS-EXE) via [PSn00bSDK](https://github.com/Lameguy64/PSn00bSDK).
 
-Super Nintendo, PlayStation 1 e 2 e Nintendo 64 vêm nas próximas fases.
+Super Nintendo, PlayStation 2 e Nintendo 64 vêm nas próximas fases.
 
 **Pipeline:** código Delégua → C (`<nome>.c` + tempo de execução) → compilador C (`gcc`/`clang`) ou SDK do console.
 
@@ -19,24 +20,28 @@ Super Nintendo, PlayStation 1 e 2 e Nintendo 64 vêm nas próximas fases.
 - Para o alvo megadrive, um dos dois:
   - [Docker](https://www.docker.com/). A imagem oficial do SGDK é baixada sozinha.
   - O SGDK instalado, com a variável de ambiente `GDK` apontando para ele.
+- Para o alvo ps1, um dos dois:
+  - Docker. A imagem é construída na primeira vez a partir de [`tempo-execucao/ps1/Dockerfile`](tempo-execucao/ps1/Dockerfile), que baixa o PSn00bSDK 0.24 e o GCC oficiais e confere os SHA-256.
+  - O PSn00bSDK com o GCC `mipsel-none-elf` e o CMake 3.21+, com `PSN00BSDK_LIBS` definida.
 
 ## Uso
 
 ```sh
 npx delegua-c-jogos exemplos/blocos/blocos.delegua          # executável para este sistema
 npx delegua-c-jogos blocos.delegua --alvo megadrive         # ROM de Mega Drive (blocos.bin)
+npx delegua-c-jogos blocos.delegua --alvo ps1               # executável de PlayStation (blocos.ps-exe)
 npx delegua-c-jogos blocos.delegua --alvo c                 # só o projeto C portável
 ```
 
 | Opção | Descrição |
 |-------|-----------|
-| `--alvo <hospedeiro\|megadrive\|c>` | `hospedeiro` (padrão) compila um executável; `megadrive` compila uma ROM; `c` só grava o projeto C portável |
+| `--alvo <hospedeiro\|megadrive\|ps1\|c>` | `hospedeiro` (padrão) compila um executável; `megadrive` e `ps1` compilam para o console; `c` só grava o projeto C portável |
 | `-o <nome>` | Nome do executável ou da ROM |
 | `--diretorio-c <dir>` | Onde gravar o projeto C (padrão: `<nome>-c` ao lado da entrada) |
 | `--cc <compilador>` | Compilador C do alvo hospedeiro |
 | `--manter-temporarios` | Mantém o projeto C gerado ao compilar para o hospedeiro |
-| `--sgdk <local\|docker>` | Como chamar o SGDK. Padrão: `local` se `GDK` estiver definida, senão `docker` |
-| `--sem-rom` | Consoles: só gera o projeto (para o megadrive, um projeto SGDK em `<nome>-megadrive/`) |
+| `--sdk <local\|docker>` | Consoles: SDK instalado ou Docker. Padrão: `local` se detectado (`GDK` para o SGDK, `PSN00BSDK_LIBS` para o PSn00bSDK), senão `docker` |
+| `--sem-rom` | Consoles: só gera o projeto (`<nome>-megadrive/` com SGDK, `<nome>-ps1/` com CMake do PSn00bSDK) |
 
 ### Executando no hospedeiro
 
@@ -65,6 +70,25 @@ No GitHub Actions, a ROM do Blocos roda no MAME com [`testes/megadrive/blocos.lu
 ```sh
 mame genesis -cart blocos.bin -video none -sound none -nothrottle -skip_gameinfo \
      -seconds_to_run 60 -autoboot_script testes/megadrive/blocos.lua
+```
+
+### PlayStation
+
+O executável usa o modo de 256 × 240 (NTSC), com a grade de 32 × 28 centralizada na vertical.
+
+- **Buffers:** dois na VRAM; enquanto um aparece, a GPU desenha o outro.
+- **Primitivas:** a cada `esperarQuadro()`, os mapas na RAM viram primitivas: um `TILE` de 8 × 8 por célula colorida e, por cima, o texto com a fonte de depuração do SDK (`FntSort`).
+
+Controle 1: direcional; X e □ = `BOTAO_A`; O e △ = `BOTAO_B`; START = `BOTAO_INICIAR`. `escreva` vai para o TTY (`printf`).
+
+O resultado é um PS-EXE, que emuladores como o DuckStation e o PCSX-Redux carregam direto. Para rodar num console, ainda falta gerar imagem de CD (próxima etapa).
+
+No GitHub Actions, o PS-EXE do Blocos roda no [PCSX-Redux](https://github.com/grumpycoders/pcsx-redux) com o OpenBIOS (BIOS livre que vem com o emulador, sem precisar da BIOS da Sony). O roteiro [`testes/ps1/blocos.lua`](testes/ps1/blocos.lua) faz as mesmas verificações do Mega Drive. Com a variável `DJ_CAPTURAS`, ele também grava as telas em PPM:
+
+```sh
+DJ_CAPTURAS=capturas xvfb-run -a pcsx-redux -no-ui -run -softgpu -noupdate \
+    -bios <pcsx-redux>/usr/share/pcsx-redux/resources/openbios.bin \
+    -loadexe blocos.ps-exe -dofile testes/ps1/blocos.lua
 ```
 
 ## A linguagem aceita
@@ -127,7 +151,7 @@ fontes/
   tradutor-c.ts            AST Delégua → C
   intrinsecos.ts           Módulo `jogos` → funções dj_* do tempo de execução
   compilador-c-jogos.ts    Análise, tradução e despacho para o alvo
-  alvos/                   Projeto e compilação de cada alvo (hospedeiro, megadrive)
+  alvos/                   Projeto e compilação de cada alvo (hospedeiro, megadrive, ps1)
   verificador-toolchain.ts Procura do compilador C
   ilc.ts                   Linha de comando
 tempo-execucao/
@@ -135,4 +159,6 @@ tempo-execucao/
   dj_comum.c               Gerador aleatório determinístico
   dj_hospedeiro.c          Alvo hospedeiro (terminal e modo sem janela)
   dj_megadrive.c           Alvo Mega Drive (SGDK 2.x)
+  dj_ps1.c                 Alvo PlayStation (PSn00bSDK 0.24)
+  ps1/                     CMakeLists.txt, CMakePresets.json e Dockerfile do PSn00bSDK
 ```

@@ -3,8 +3,9 @@
  * - `c`: só gera o projeto C (código traduzido + tempo de execução), para compilar com o SDK de um console.
  * - `hospedeiro`: gera e compila um executável para o sistema atual (terminal / testes sem janela).
  * - `megadrive`: gera um projeto SGDK e compila a ROM (SGDK local ou imagem Docker oficial).
+ * - `ps1`: gera um projeto PSn00bSDK e compila o PS-EXE (PSn00bSDK local ou imagem Docker).
  */
-export type AlvoJogos = 'c' | 'hospedeiro' | 'megadrive';
+export type AlvoJogos = 'c' | 'hospedeiro' | 'megadrive' | 'ps1';
 
 export interface OpcoesCompilacao {
     /** Caminho para o arquivo .delegua de entrada. */
@@ -19,8 +20,11 @@ export interface OpcoesCompilacao {
     compiladorC?: string;
     /** Alvo hospedeiro: mantém o projeto C gerado após compilar. */
     manterTemporarios?: boolean;
-    /** Alvo megadrive: como chamar o SGDK. Padrão: local se `GDK` estiver definida, senão Docker. */
-    sgdk?: 'automatico' | 'local' | 'docker';
+    /**
+     * Consoles: como chamar o SDK. Padrão: instalação local se detectada
+     * (`GDK` para o SGDK, `PSN00BSDK_LIBS` para o PSn00bSDK), senão Docker.
+     */
+    sdk?: 'automatico' | 'local' | 'docker';
     /** Consoles: só gera o projeto, sem compilar a ROM. */
     semRom?: boolean;
 }

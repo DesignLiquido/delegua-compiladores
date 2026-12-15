@@ -10,6 +10,12 @@ import {
     MENSAGEM_AJUDA_SGDK,
     resolverModoSgdk,
 } from './alvos/alvo-megadrive';
+import {
+    construirExecutavelPs1,
+    gravarProjetoPs1,
+    MENSAGEM_AJUDA_PSN00BSDK,
+    resolverModoPsn00bsdk,
+} from './alvos/alvo-ps1';
 import { OpcoesCompilacao, ResultadoCompilacao } from './interfaces';
 import { TradutorC } from './tradutor-c';
 import { encontrarCompiladorC, MENSAGEM_AJUDA_COMPILADOR_C } from './verificador-toolchain';
@@ -63,6 +69,8 @@ export class CompiladorCJogos {
             }
             case 'megadrive':
                 return this.compilarMegaDrive(opcoes, nomeBase, diretorioEntrada, codigoC);
+            case 'ps1':
+                return this.compilarPs1(opcoes, nomeBase, diretorioEntrada, codigoC);
             default:
                 return this.compilarHospedeiro(opcoes, nomeBase, diretorioEntrada, codigoC);
         }
@@ -109,7 +117,7 @@ export class CompiladorCJogos {
             return { sucesso: true, diretorioC: diretorioProjeto };
         }
 
-        const modo = resolverModoSgdk(opcoes.sgdk);
+        const modo = resolverModoSgdk(opcoes.sdk);
         if (!modo) {
             return { sucesso: false, diretorioC: diretorioProjeto, erro: MENSAGEM_AJUDA_SGDK };
         }
@@ -119,6 +127,33 @@ export class CompiladorCJogos {
             const caminhoRom = path.join(diretorioEntrada, `${opcoes.nomeSaida ?? nomeBase}.bin`);
             fs.copyFileSync(rom, caminhoRom);
             return { sucesso: true, caminhoBinario: caminhoRom, diretorioC: diretorioProjeto };
+        } catch (erro: any) {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: mensagemDeErro(erro) };
+        }
+    }
+
+    private compilarPs1(
+        opcoes: OpcoesCompilacao,
+        nomeBase: string,
+        diretorioEntrada: string,
+        codigoC: string
+    ): ResultadoCompilacao {
+        const diretorioProjeto = opcoes.diretorioC ?? path.join(diretorioEntrada, `${nomeBase}-ps1`);
+        gravarProjetoPs1(diretorioProjeto, nomeBase, codigoC);
+        if (opcoes.semRom) {
+            return { sucesso: true, diretorioC: diretorioProjeto };
+        }
+
+        const modo = resolverModoPsn00bsdk(opcoes.sdk);
+        if (!modo) {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: MENSAGEM_AJUDA_PSN00BSDK };
+        }
+
+        try {
+            const executavel = construirExecutavelPs1(diretorioProjeto, modo);
+            const destino = path.join(diretorioEntrada, `${opcoes.nomeSaida ?? nomeBase}.ps-exe`);
+            fs.copyFileSync(executavel, destino);
+            return { sucesso: true, caminhoBinario: destino, diretorioC: diretorioProjeto };
         } catch (erro: any) {
             return { sucesso: false, diretorioC: diretorioProjeto, erro: mensagemDeErro(erro) };
         }

@@ -14,7 +14,7 @@ const CORES = {
     negrito: '\x1b[1m',
 };
 
-const ALVOS: AlvoJogos[] = ['hospedeiro', 'megadrive', 'c'];
+const ALVOS: AlvoJogos[] = ['hospedeiro', 'megadrive', 'ps1', 'c'];
 
 function exibirAjuda() {
     console.log(`${CORES.negrito}delegua-c-jogos${CORES.reset}: Delégua → C → jogos\n`);
@@ -23,12 +23,13 @@ function exibirAjuda() {
     console.log(`${CORES.amarelo}Opções:${CORES.reset}`);
     console.log('  --alvo <alvo>           hospedeiro: executável para este sistema (padrão)');
     console.log('                          megadrive: ROM de Mega Drive via SGDK (local ou Docker)');
+    console.log('                          ps1: PS-EXE de PlayStation via PSn00bSDK (local ou Docker)');
     console.log('                          c: só gera o projeto C portável');
     console.log('  -o <nome>               Nome do executável ou da ROM de saída');
     console.log('  --diretorio-c <dir>     Onde gravar o projeto C (padrão: <nome>-c ao lado da entrada)');
     console.log('  --cc <compilador>       Compilador C do alvo hospedeiro (padrão: $CC, gcc, clang, cc)');
     console.log('  --manter-temporarios    Mantém o projeto C gerado ao compilar para o hospedeiro');
-    console.log('  --sgdk <local|docker>   Como chamar o SGDK (padrão: local se GDK definida, senão Docker)');
+    console.log('  --sdk <local|docker>    Consoles: SDK instalado ou Docker (padrão: local se detectado)');
     console.log('  --sem-rom               Consoles: só gera o projeto, sem compilar a ROM');
 }
 
@@ -61,10 +62,10 @@ function lerArgumentos(argumentos: string[]): OpcoesCompilacao | string {
             case '--manter-temporarios':
                 opcoes.manterTemporarios = true;
                 break;
-            case '--sgdk': {
+            case '--sdk': {
                 const modo = proximo();
-                if (modo !== 'local' && modo !== 'docker') return `Modo de SGDK '${modo}' desconhecido: use local ou docker.`;
-                opcoes.sgdk = modo;
+                if (modo !== 'local' && modo !== 'docker') return `Modo de SDK '${modo}' desconhecido: use local ou docker.`;
+                opcoes.sdk = modo;
                 break;
             }
             case '--sem-rom':
@@ -108,7 +109,7 @@ async function principal() {
         process.exit(1);
     }
     if (resultado.caminhoBinario) {
-        const rotulo = resultado.caminhoBinario.endsWith('.bin') ? 'ROM' : 'Executável';
+        const rotulo = /\.(bin|ps-exe)$/.test(resultado.caminhoBinario) ? 'ROM' : 'Executável';
         console.log(`${CORES.verde}✓ ${rotulo}: ${resultado.caminhoBinario}${CORES.reset}`);
     }
     if (resultado.diretorioC) {
