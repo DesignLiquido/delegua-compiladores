@@ -16,6 +16,13 @@ import {
     MENSAGEM_AJUDA_PSN00BSDK,
     resolverModoPsn00bsdk,
 } from './alvos/alvo-ps1';
+import {
+    construirRomN64,
+    gerarRoteiroN64,
+    gravarProjetoN64,
+    MENSAGEM_AJUDA_LIBDRAGON,
+    resolverModoLibdragon,
+} from './alvos/alvo-n64';
 import { OpcoesCompilacao, ResultadoCompilacao } from './interfaces';
 import { TradutorC } from './tradutor-c';
 import { encontrarCompiladorC, MENSAGEM_AJUDA_COMPILADOR_C } from './verificador-toolchain';
@@ -71,6 +78,8 @@ export class CompiladorCJogos {
                 return this.compilarMegaDrive(opcoes, nomeBase, diretorioEntrada, codigoC);
             case 'ps1':
                 return this.compilarPs1(opcoes, nomeBase, diretorioEntrada, codigoC);
+            case 'n64':
+                return this.compilarN64(opcoes, nomeBase, diretorioEntrada, codigoC);
             default:
                 return this.compilarHospedeiro(opcoes, nomeBase, diretorioEntrada, codigoC);
         }
@@ -153,6 +162,43 @@ export class CompiladorCJogos {
             const executavel = construirExecutavelPs1(diretorioProjeto, modo);
             const destino = path.join(diretorioEntrada, `${opcoes.nomeSaida ?? nomeBase}.ps-exe`);
             fs.copyFileSync(executavel, destino);
+            return { sucesso: true, caminhoBinario: destino, diretorioC: diretorioProjeto };
+        } catch (erro: any) {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: mensagemDeErro(erro) };
+        }
+    }
+
+    private compilarN64(
+        opcoes: OpcoesCompilacao,
+        nomeBase: string,
+        diretorioEntrada: string,
+        codigoC: string
+    ): ResultadoCompilacao {
+        const diretorioProjeto = opcoes.diretorioC ?? path.join(diretorioEntrada, `${nomeBase}-n64`);
+        gravarProjetoN64(diretorioProjeto, nomeBase, codigoC);
+        const argumentosMake: string[] = [];
+        if (opcoes.roteiro) {
+            try {
+                const roteiro = fs.readFileSync(opcoes.roteiro, 'utf-8');
+                fs.writeFileSync(path.join(diretorioProjeto, 'src', 'roteiro.h'), gerarRoteiroN64(roteiro), 'utf-8');
+            } catch (erro: any) {
+                return { sucesso: false, diretorioC: diretorioProjeto, erro: mensagemDeErro(erro) };
+            }
+            argumentosMake.push('ROTEIRO=1');
+        }
+        if (opcoes.semRom) {
+            return { sucesso: true, diretorioC: diretorioProjeto };
+        }
+
+        const modo = resolverModoLibdragon(opcoes.sdk);
+        if (!modo) {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: MENSAGEM_AJUDA_LIBDRAGON };
+        }
+
+        try {
+            const rom = construirRomN64(diretorioProjeto, modo, argumentosMake);
+            const destino = path.join(diretorioEntrada, `${opcoes.nomeSaida ?? nomeBase}.z64`);
+            fs.copyFileSync(rom, destino);
             return { sucesso: true, caminhoBinario: destino, diretorioC: diretorioProjeto };
         } catch (erro: any) {
             return { sucesso: false, diretorioC: diretorioProjeto, erro: mensagemDeErro(erro) };

@@ -175,3 +175,50 @@ jobs:
             ${{ runner.temp }}/blocos.ps-exe
             ${{ runner.temp }}/capturas-ps1
             ${{ runner.temp }}/redux.log
+
+  n64:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: yarn
+
+      # --ignore-scripts: o monorepo inclui o llvm-bindings (delegua-nativo), que exige LLVM para compilar.
+      - run: yarn install --frozen-lockfile --ignore-scripts
+
+      - name: Compilar ROMs do Blocos (libdragon via Docker)
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo n64 --sdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-n64"
+          test "$(head -c 4 exemplos/blocos/blocos.z64 | od -An -tx1 | tr -d ' ')" = "80371240"
+          cp exemplos/blocos/blocos.z64 "$RUNNER_TEMP/blocos.z64"
+          # Mesma ROM com o roteiro dos testes do hospedeiro embutido no lugar do controle.
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo n64 --sdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-n64-roteiro" --roteiro testes/blocos/roteiro.txt -o blocos-roteiro
+          cp exemplos/blocos/blocos-roteiro.z64 "$RUNNER_TEMP/blocos-roteiro.z64"
+
+      # ares (pacote do Ubuntu 26.04, sem BIOS) com Xvfb e Vulkan por software. A ROM com roteiro
+      # imprime via ISViewer o hash e a tela final, que devem ser idênticos aos do alvo hospedeiro.
+      - name: Teste no emulador ares
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          docker build -t delegua-c-jogos/ares-teste testes/n64
+          mkdir -p "$RUNNER_TEMP/ares"
+          docker run --rm -v "$RUNNER_TEMP:/rom" -v "$RUNNER_TEMP/ares:/saida" \
+            delegua-c-jogos/ares-teste /rom/blocos-roteiro.z64 /saida 400
+          sed -n '/^quadros=/,/^FIM DO ROTEIRO/p' "$RUNNER_TEMP/ares/ares.log" | sed '$d' | tr -d '\r' > "$RUNNER_TEMP/ares/tela.txt"
+          tr -d '\r' < testes/blocos/roteiro.esperado.txt | diff - "$RUNNER_TEMP/ares/tela.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blocos-n64
+          path: |
+            ${{ runner.temp }}/blocos.z64
+            ${{ runner.temp }}/blocos-roteiro.z64
+            ${{ runner.temp }}/ares

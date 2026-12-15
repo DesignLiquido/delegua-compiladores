@@ -4,8 +4,9 @@
  * - `hospedeiro`: gera e compila um executável para o sistema atual (terminal / testes sem janela).
  * - `megadrive`: gera um projeto SGDK e compila a ROM (SGDK local ou imagem Docker oficial).
  * - `ps1`: gera um projeto PSn00bSDK e compila o PS-EXE (PSn00bSDK local ou imagem Docker).
+ * - `n64`: gera um projeto libdragon e compila a ROM .z64 (libdragon local ou imagem Docker).
  */
-export type AlvoJogos = 'c' | 'hospedeiro' | 'megadrive' | 'ps1';
+export type AlvoJogos = 'c' | 'hospedeiro' | 'megadrive' | 'ps1' | 'n64';
 
 export interface OpcoesCompilacao {
     /** Caminho para o arquivo .delegua de entrada. */
@@ -22,11 +23,17 @@ export interface OpcoesCompilacao {
     manterTemporarios?: boolean;
     /**
      * Consoles: como chamar o SDK. Padrão: instalação local se detectada
-     * (`GDK` para o SGDK, `PSN00BSDK_LIBS` para o PSn00bSDK), senão Docker.
+     * (`GDK` para o SGDK, `PSN00BSDK_LIBS` para o PSn00bSDK, `N64_INST` para o libdragon),
+     * senão Docker.
      */
     sdk?: 'automatico' | 'local' | 'docker';
     /** Consoles: só gera o projeto, sem compilar a ROM. */
     semRom?: boolean;
+    /**
+     * Nintendo 64: arquivo de roteiro (formato do `--roteiro` do hospedeiro) embutido na ROM
+     * no lugar do controle. Ao fim do roteiro, a ROM imprime o hash da tela via ISViewer. Para testes.
+     */
+    roteiro?: string;
 }
 
 export interface ResultadoCompilacao {
