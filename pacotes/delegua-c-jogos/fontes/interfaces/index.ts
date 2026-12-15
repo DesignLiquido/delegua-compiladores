@@ -2,8 +2,9 @@
  * Alvos de compilação.
  * - `c`: só gera o projeto C (código traduzido + tempo de execução), para compilar com o SDK de um console.
  * - `hospedeiro`: gera e compila um executável para o sistema atual (terminal / testes sem janela).
+ * - `megadrive`: gera um projeto SGDK e compila a ROM (SGDK local ou imagem Docker oficial).
  */
-export type AlvoJogos = 'c' | 'hospedeiro';
+export type AlvoJogos = 'c' | 'hospedeiro' | 'megadrive';
 
 export interface OpcoesCompilacao {
     /** Caminho para o arquivo .delegua de entrada. */
@@ -18,11 +19,15 @@ export interface OpcoesCompilacao {
     compiladorC?: string;
     /** Alvo hospedeiro: mantém o projeto C gerado após compilar. */
     manterTemporarios?: boolean;
+    /** Alvo megadrive: como chamar o SGDK. Padrão: local se `GDK` estiver definida, senão Docker. */
+    sgdk?: 'automatico' | 'local' | 'docker';
+    /** Consoles: só gera o projeto, sem compilar a ROM. */
+    semRom?: boolean;
 }
 
 export interface ResultadoCompilacao {
     sucesso: boolean;
-    /** Executável gerado (alvo `hospedeiro`). */
+    /** Executável (alvo `hospedeiro`) ou ROM (consoles) gerados. */
     caminhoBinario?: string;
     /** Diretório do projeto C gerado, quando mantido. */
     diretorioC?: string;

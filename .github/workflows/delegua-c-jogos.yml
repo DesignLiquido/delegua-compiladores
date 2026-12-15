@@ -67,3 +67,52 @@ jobs:
         with:
           name: blocos-c
           path: ${{ runner.temp }}/blocos-c
+
+  # Fase 2: ROM de Mega Drive com a imagem oficial do SGDK (fixada por digest em
+  # fontes/alvos/alvo-megadrive.ts) e teste de fumaça no MAME: aperta START, move,
+  # derruba uma peça e confere pixels da tela (testes/megadrive/blocos.lua).
+  megadrive:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: yarn
+
+      - run: yarn install --frozen-lockfile
+
+      - name: Compilar ROM do Blocos (SGDK via Docker)
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo megadrive --sgdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-megadrive"
+          cp exemplos/blocos/blocos.bin "$RUNNER_TEMP/blocos.bin"
+
+      - name: Instalar MAME
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mame
+
+      - name: Teste de fumaça no MAME
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          mkdir -p "$RUNNER_TEMP/capturas"
+          /usr/games/mame genesis -cart "$RUNNER_TEMP/blocos.bin" \
+            -video none -sound none -nothrottle -skip_gameinfo -seconds_to_run 60 \
+            -autoboot_script testes/megadrive/blocos.lua \
+            -snapshot_directory "$RUNNER_TEMP/capturas" \
+            -nvram_directory "$RUNNER_TEMP/mame" -cfg_directory "$RUNNER_TEMP/mame" \
+            2>&1 | tee "$RUNNER_TEMP/mame.log"
+          grep -q "RESULTADO SUCESSO" "$RUNNER_TEMP/mame.log"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blocos-megadrive
+          path: |
+            ${{ runner.temp }}/blocos.bin
+            ${{ runner.temp }}/capturas
+            ${{ runner.temp }}/mame.log

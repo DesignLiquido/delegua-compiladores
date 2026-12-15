@@ -1,19 +1,21 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
 import { AvaliadorSintatico, Lexador } from '@designliquido/delegua';
 
+import { compilarHospedeiro, gravarProjetoC } from './alvos/alvo-hospedeiro';
+import {
+    construirRomMegaDrive,
+    gravarProjetoMegaDrive,
+    MENSAGEM_AJUDA_SGDK,
+    resolverModoSgdk,
+} from './alvos/alvo-megadrive';
 import { OpcoesCompilacao, ResultadoCompilacao } from './interfaces';
 import { TradutorC } from './tradutor-c';
 import { encontrarCompiladorC, MENSAGEM_AJUDA_COMPILADOR_C } from './verificador-toolchain';
 
-/** Diretório do tempo de execução C: `tempo-execucao/` na raiz do pacote (vale para `fontes/` e `dist/`). */
-export const DIRETORIO_TEMPO_EXECUCAO = path.join(__dirname, '..', 'tempo-execucao');
-
-/** Arquivos do tempo de execução copiados para todo projeto C gerado. */
-const TEMPO_EXECUCAO_COMUM = ['dj.h', 'dj_comum.c'];
-const TEMPO_EXECUCAO_HOSPEDEIRO = ['dj_hospedeiro.c'];
+export { DIRETORIO_TEMPO_EXECUCAO } from './alvos/comum';
+export { compilarHospedeiro, gravarProjetoC } from './alvos/alvo-hospedeiro';
 
 /** Analisa e traduz código Delégua para C. Lança erro com todas as mensagens se houver problemas. */
 export async function traduzirParaC(codigo: string, nomeArquivo = 'programa.delegua'): Promise<string> {
@@ -30,40 +32,13 @@ export async function traduzirParaC(codigo: string, nomeArquivo = 'programa.dele
     return new TradutorC().traduzir(resultadoSintatico.declaracoes, nomeArquivo);
 }
 
-/** Grava o projeto C (código traduzido + tempo de execução) em `diretorio`. Retorna o caminho do .c gerado. */
-export function gravarProjetoC(diretorio: string, nomeBase: string, codigoC: string, incluirHospedeiro = true): string {
-    fs.mkdirSync(diretorio, { recursive: true });
-    const arquivos = incluirHospedeiro ? [...TEMPO_EXECUCAO_COMUM, ...TEMPO_EXECUCAO_HOSPEDEIRO] : TEMPO_EXECUCAO_COMUM;
-    for (const arquivo of arquivos) {
-        fs.copyFileSync(path.join(DIRETORIO_TEMPO_EXECUCAO, arquivo), path.join(diretorio, arquivo));
-    }
-    const caminhoC = path.join(diretorio, `${nomeBase}.c`);
-    fs.writeFileSync(caminhoC, codigoC, 'utf-8');
-    return caminhoC;
-}
-
-/** Compila o projeto C para o sistema atual. */
-export function compilarHospedeiro(compilador: string, diretorio: string, nomeBase: string, caminhoBinario: string): void {
-    execFileSync(
-        compilador,
-        [
-            '-std=c99',
-            '-O2',
-            '-DDJ_VERIFICAR_INDICES',
-            `-I${diretorio}`,
-            path.join(diretorio, `${nomeBase}.c`),
-            path.join(diretorio, 'dj_comum.c'),
-            path.join(diretorio, 'dj_hospedeiro.c'),
-            '-o',
-            caminhoBinario,
-        ],
-        { stdio: 'pipe' }
-    );
-}
-
 function nomeBaseC(arquivoEntrada: string): string {
     const nome = path.basename(arquivoEntrada, path.extname(arquivoEntrada));
     return nome.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9_-]/g, '_') || 'jogo';
+}
+
+function mensagemDeErro(erro: any): string {
+    return erro?.stderr?.toString().trim() || erro?.stdout?.toString().trim() || erro?.message || String(erro);
 }
 
 export class CompiladorCJogos {
@@ -80,12 +55,25 @@ export class CompiladorCJogos {
             return { sucesso: false, erro: erro?.message ?? String(erro) };
         }
 
-        if (alvo === 'c') {
-            const diretorioC = opcoes.diretorioC ?? path.join(diretorioEntrada, `${nomeBase}-c`);
-            gravarProjetoC(diretorioC, nomeBase, codigoC);
-            return { sucesso: true, diretorioC };
+        switch (alvo) {
+            case 'c': {
+                const diretorioC = opcoes.diretorioC ?? path.join(diretorioEntrada, `${nomeBase}-c`);
+                gravarProjetoC(diretorioC, nomeBase, codigoC);
+                return { sucesso: true, diretorioC };
+            }
+            case 'megadrive':
+                return this.compilarMegaDrive(opcoes, nomeBase, diretorioEntrada, codigoC);
+            default:
+                return this.compilarHospedeiro(opcoes, nomeBase, diretorioEntrada, codigoC);
         }
+    }
 
+    private compilarHospedeiro(
+        opcoes: OpcoesCompilacao,
+        nomeBase: string,
+        diretorioEntrada: string,
+        codigoC: string
+    ): ResultadoCompilacao {
         const compilador = encontrarCompiladorC(opcoes.compiladorC);
         if (!compilador) {
             return { sucesso: false, erro: MENSAGEM_AJUDA_COMPILADOR_C };
@@ -103,11 +91,36 @@ export class CompiladorCJogos {
             compilarHospedeiro(compilador, diretorioC, nomeBase, caminhoBinario);
             return { sucesso: true, caminhoBinario, diretorioC: manter ? diretorioC : undefined };
         } catch (erro: any) {
-            const mensagem =
-                erro?.stderr?.toString().trim() || erro?.stdout?.toString().trim() || erro?.message || String(erro);
-            return { sucesso: false, erro: mensagem };
+            return { sucesso: false, erro: mensagemDeErro(erro) };
         } finally {
             if (!manter) fs.rmSync(diretorioC, { recursive: true, force: true });
+        }
+    }
+
+    private compilarMegaDrive(
+        opcoes: OpcoesCompilacao,
+        nomeBase: string,
+        diretorioEntrada: string,
+        codigoC: string
+    ): ResultadoCompilacao {
+        const diretorioProjeto = opcoes.diretorioC ?? path.join(diretorioEntrada, `${nomeBase}-megadrive`);
+        gravarProjetoMegaDrive(diretorioProjeto, nomeBase, codigoC);
+        if (opcoes.semRom) {
+            return { sucesso: true, diretorioC: diretorioProjeto };
+        }
+
+        const modo = resolverModoSgdk(opcoes.sgdk);
+        if (!modo) {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: MENSAGEM_AJUDA_SGDK };
+        }
+
+        try {
+            const rom = construirRomMegaDrive(diretorioProjeto, modo);
+            const caminhoRom = path.join(diretorioEntrada, `${opcoes.nomeSaida ?? nomeBase}.bin`);
+            fs.copyFileSync(rom, caminhoRom);
+            return { sucesso: true, caminhoBinario: caminhoRom, diretorioC: diretorioProjeto };
+        } catch (erro: any) {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: mensagemDeErro(erro) };
         }
     }
 }

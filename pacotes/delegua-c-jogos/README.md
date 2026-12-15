@@ -2,7 +2,12 @@
 
 Compilador Delégua → C para jogos. O C gerado é portável e usa um tempo de execução pequeno (`tempo-execucao/dj.h`). Com o SDK de cada console, ele vai virar ROM de Mega Drive, Super Nintendo, PlayStation 1 e 2 e Nintendo 64.
 
-**Fase atual:** tradutor completo e alvo **hospedeiro** (executável para Windows, Linux e macOS, com modo interativo no terminal e modo sem janela para testes). Os alvos de console vêm nas próximas fases.
+**Alvos prontos:**
+
+- **hospedeiro**: executável para Windows, Linux e macOS, com modo interativo no terminal e modo sem janela para testes.
+- **megadrive**: ROM de Mega Drive / Genesis via [SGDK](https://github.com/Stephane-D/SGDK).
+
+Super Nintendo, PlayStation 1 e 2 e Nintendo 64 vêm nas próximas fases.
 
 **Pipeline:** código Delégua → C (`<nome>.c` + tempo de execução) → compilador C (`gcc`/`clang`) ou SDK do console.
 
@@ -11,21 +16,27 @@ Compilador Delégua → C para jogos. O C gerado é portável e usa um tempo de 
 - [Node.js](https://nodejs.org/pt), pelo menos a versão LTS
 - [Yarn](https://yarnpkg.com/)
 - Para o alvo hospedeiro, um compilador C: `gcc`, `clang` ou `cc` (ou o indicado em `CC` / `--cc`)
+- Para o alvo megadrive, um dos dois:
+  - [Docker](https://www.docker.com/). A imagem oficial do SGDK é baixada sozinha.
+  - O SGDK instalado, com a variável de ambiente `GDK` apontando para ele.
 
 ## Uso
 
 ```sh
 npx delegua-c-jogos exemplos/blocos/blocos.delegua          # executável para este sistema
-npx delegua-c-jogos blocos.delegua --alvo c                 # só o projeto C, para um SDK de console
+npx delegua-c-jogos blocos.delegua --alvo megadrive         # ROM de Mega Drive (blocos.bin)
+npx delegua-c-jogos blocos.delegua --alvo c                 # só o projeto C portável
 ```
 
 | Opção | Descrição |
 |-------|-----------|
-| `--alvo <hospedeiro\|c>` | `hospedeiro` (padrão) compila um executável; `c` só grava o projeto C |
-| `-o <nome>` | Nome do executável |
+| `--alvo <hospedeiro\|megadrive\|c>` | `hospedeiro` (padrão) compila um executável; `megadrive` compila uma ROM; `c` só grava o projeto C portável |
+| `-o <nome>` | Nome do executável ou da ROM |
 | `--diretorio-c <dir>` | Onde gravar o projeto C (padrão: `<nome>-c` ao lado da entrada) |
 | `--cc <compilador>` | Compilador C do alvo hospedeiro |
 | `--manter-temporarios` | Mantém o projeto C gerado ao compilar para o hospedeiro |
+| `--sgdk <local\|docker>` | Como chamar o SGDK. Padrão: `local` se `GDK` estiver definida, senão `docker` |
+| `--sem-rom` | Consoles: só gera o projeto (para o megadrive, um projeto SGDK em `<nome>-megadrive/`) |
 
 ### Executando no hospedeiro
 
@@ -38,6 +49,23 @@ npx delegua-c-jogos blocos.delegua --alvo c                 # só o projeto C, p
 Controles no modo interativo: setas ou WASD; `Z`/`J`/espaço = A; `X`/`K` = B; Enter = INICIAR; `Q` sai.
 
 No **roteiro**, cada linha é um quadro, com os botões segurados naquele quadro: `^ v < >` (direções), `a b` (botões), `s` (INICIAR), `.` (nada). Um prefixo `N*` repete a linha N vezes, e `#` começa um comentário. Ao fim do roteiro, o programa imprime `quadros=N hash=XXXXXXXX` (hash da tela). Com `--despejar`, imprime também a tela como texto. O gerador aleatório é determinístico, então o mesmo roteiro dá o mesmo resultado em qualquer sistema e compilador.
+
+### Mega Drive
+
+A ROM usa a tela de 256 × 224: cada célula é um tile de 8 × 8, e a grade de 32 × 28 ocupa a tela inteira.
+
+- **Plano B:** as cores das células.
+- **Plano A:** o texto, com a fonte do SGDK.
+- **Envio:** o programa desenha em mapas na RAM, e `esperarQuadro()` os manda à VRAM com duas transferências DMA no retraço vertical.
+
+Controle 1: direcional; A e C = `BOTAO_A`; B = `BOTAO_B`; START = `BOTAO_INICIAR`. `escreva` vai para o console de depuração (`kprintf`), visível em emuladores com KMod.
+
+No GitHub Actions, a ROM do Blocos roda no MAME com [`testes/megadrive/blocos.lua`](testes/megadrive/blocos.lua). O roteiro aperta START, move e derruba uma peça, e confere pixels da tela. Para rodar localmente:
+
+```sh
+mame genesis -cart blocos.bin -video none -sound none -nothrottle -skip_gameinfo \
+     -seconds_to_run 60 -autoboot_script testes/megadrive/blocos.lua
+```
 
 ## A linguagem aceita
 
@@ -98,11 +126,13 @@ Paleta padrão: 0 preto, 1 branco, 2 cinza, 3 cinza escuro, 4 vermelho, 5 laranj
 fontes/
   tradutor-c.ts            AST Delégua → C
   intrinsecos.ts           Módulo `jogos` → funções dj_* do tempo de execução
-  compilador-c-jogos.ts    Análise, tradução, gravação do projeto C e compilação
+  compilador-c-jogos.ts    Análise, tradução e despacho para o alvo
+  alvos/                   Projeto e compilação de cada alvo (hospedeiro, megadrive)
   verificador-toolchain.ts Procura do compilador C
   ilc.ts                   Linha de comando
 tempo-execucao/
   dj.h                     Interface comum a todos os alvos
   dj_comum.c               Gerador aleatório determinístico
   dj_hospedeiro.c          Alvo hospedeiro (terminal e modo sem janela)
+  dj_megadrive.c           Alvo Mega Drive (SGDK 2.x)
 ```

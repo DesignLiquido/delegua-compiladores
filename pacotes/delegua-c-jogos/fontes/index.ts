@@ -1,4 +1,5 @@
 export * from './compilador-c-jogos';
+export * from './alvos/alvo-megadrive';
 export * from './erro-traducao-c';
 export * from './interfaces';
 export * from './intrinsecos';

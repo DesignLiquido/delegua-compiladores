@@ -14,19 +14,22 @@ const CORES = {
     negrito: '\x1b[1m',
 };
 
-const ALVOS: AlvoJogos[] = ['hospedeiro', 'c'];
+const ALVOS: AlvoJogos[] = ['hospedeiro', 'megadrive', 'c'];
 
 function exibirAjuda() {
     console.log(`${CORES.negrito}delegua-c-jogos${CORES.reset}: Delégua → C → jogos\n`);
     console.log(`${CORES.amarelo}Uso:${CORES.reset}`);
     console.log('  npx delegua-c-jogos <arquivo.delegua> [opções]\n');
     console.log(`${CORES.amarelo}Opções:${CORES.reset}`);
-    console.log('  --alvo <hospedeiro|c>   hospedeiro: executável para este sistema (padrão)');
-    console.log('                          c: só gera o projeto C, para compilar com o SDK de um console');
-    console.log('  -o <nome>               Nome do executável de saída');
+    console.log('  --alvo <alvo>           hospedeiro: executável para este sistema (padrão)');
+    console.log('                          megadrive: ROM de Mega Drive via SGDK (local ou Docker)');
+    console.log('                          c: só gera o projeto C portável');
+    console.log('  -o <nome>               Nome do executável ou da ROM de saída');
     console.log('  --diretorio-c <dir>     Onde gravar o projeto C (padrão: <nome>-c ao lado da entrada)');
     console.log('  --cc <compilador>       Compilador C do alvo hospedeiro (padrão: $CC, gcc, clang, cc)');
     console.log('  --manter-temporarios    Mantém o projeto C gerado ao compilar para o hospedeiro');
+    console.log('  --sgdk <local|docker>   Como chamar o SGDK (padrão: local se GDK definida, senão Docker)');
+    console.log('  --sem-rom               Consoles: só gera o projeto, sem compilar a ROM');
 }
 
 function lerArgumentos(argumentos: string[]): OpcoesCompilacao | string {
@@ -57,6 +60,15 @@ function lerArgumentos(argumentos: string[]): OpcoesCompilacao | string {
                 break;
             case '--manter-temporarios':
                 opcoes.manterTemporarios = true;
+                break;
+            case '--sgdk': {
+                const modo = proximo();
+                if (modo !== 'local' && modo !== 'docker') return `Modo de SGDK '${modo}' desconhecido: use local ou docker.`;
+                opcoes.sgdk = modo;
+                break;
+            }
+            case '--sem-rom':
+                opcoes.semRom = true;
                 break;
             default:
                 if (argumento.startsWith('-')) return `Opção desconhecida: ${argumento}`;
@@ -92,10 +104,12 @@ async function principal() {
     const resultado = await new CompiladorCJogos().compilar(opcoes);
     if (!resultado.sucesso) {
         console.error(`${CORES.vermelho}✗ Falha na compilação:${CORES.reset}\n${resultado.erro}`);
+        if (resultado.diretorioC) console.error(`  Projeto gerado em: ${resultado.diretorioC}`);
         process.exit(1);
     }
     if (resultado.caminhoBinario) {
-        console.log(`${CORES.verde}✓ Executável: ${resultado.caminhoBinario}${CORES.reset}`);
+        const rotulo = resultado.caminhoBinario.endsWith('.bin') ? 'ROM' : 'Executável';
+        console.log(`${CORES.verde}✓ ${rotulo}: ${resultado.caminhoBinario}${CORES.reset}`);
     }
     if (resultado.diretorioC) {
         console.log(`${CORES.verde}✓ Projeto C: ${resultado.diretorioC}${CORES.reset}`);

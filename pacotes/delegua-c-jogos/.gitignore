@@ -1,3 +1,5 @@
 exemplos/**/*-c/
+exemplos/**/*-megadrive/
 exemplos/**/*.exe
+exemplos/**/*.bin
 exemplos/blocos/blocos

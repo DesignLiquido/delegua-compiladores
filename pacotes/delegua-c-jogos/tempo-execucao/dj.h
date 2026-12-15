@@ -12,12 +12,25 @@
 #ifndef DJ_H
 #define DJ_H
 
+#if defined(SGDK_GCC) || defined(DJ_ALVO_MEGADRIVE)
+/*
+ * Mega Drive (SGDK): o types.h do SGDK define int16_t e afins como macros,
+ * entao usamos os tipos basicos do m68k-elf-gcc (short = 16, long = 32 bits).
+ */
+typedef signed char dj_i8;
+typedef short dj_i16;
+typedef long dj_i32;
+typedef long long dj_i64;
+typedef unsigned short dj_u16;
+#else
 #include <stdint.h>
 
 typedef int8_t dj_i8;
 typedef int16_t dj_i16;
 typedef int32_t dj_i32;
 typedef int64_t dj_i64;
+typedef uint16_t dj_u16;
+#endif
 
 #define DJ_LARGURA_TELA 32
 #define DJ_ALTURA_TELA 28
