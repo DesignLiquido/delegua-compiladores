@@ -1,16 +1,15 @@
 # `delegua-c-jogos`
 
-Compilador Delégua → C para jogos. O C gerado é portável e usa um tempo de execução pequeno (`tempo-execucao/dj.h`). Com o SDK de cada console, ele vai virar ROM de Mega Drive, Super Nintendo, PlayStation 1 e 2 e Nintendo 64.
+Compilador Delégua → C para jogos. O C gerado é portável e usa um tempo de execução pequeno (`tempo-execucao/dj.h`). Com o SDK de cada console, ele vira ROM de Mega Drive, Super Nintendo, PlayStation 1 e 2 e Nintendo 64.
 
 **Alvos prontos:**
 
 - **hospedeiro**: executável para Windows, Linux e macOS, com modo interativo no terminal e modo sem janela para testes.
 - **megadrive**: ROM de Mega Drive / Genesis via [SGDK](https://github.com/Stephane-D/SGDK).
+- **snes**: ROM de Super Nintendo (`.sfc`) via [PVSnesLib](https://github.com/alekmaul/pvsneslib).
 - **ps1**: executável de PlayStation (PS-EXE) via [PSn00bSDK](https://github.com/Lameguy64/PSn00bSDK).
 - **n64**: ROM de Nintendo 64 (`.z64`) via [libdragon](https://github.com/DragonMinded/libdragon).
 - **ps2**: executável de PlayStation 2 (ELF) via [ps2sdk](https://github.com/ps2dev/ps2sdk) e [gsKit](https://github.com/ps2dev/gsKit).
-
-O Super Nintendo vem na próxima fase.
 
 **Pipeline:** código Delégua → C (`<nome>.c` + tempo de execução) → compilador C (`gcc`/`clang`) ou SDK do console.
 
@@ -22,6 +21,9 @@ O Super Nintendo vem na próxima fase.
 - Para o alvo megadrive, um dos dois:
   - [Docker](https://www.docker.com/). A imagem oficial do SGDK é baixada sozinha.
   - O SGDK instalado, com a variável de ambiente `GDK` apontando para ele.
+- Para o alvo snes, um dos dois:
+  - Docker. A imagem é construída na primeira vez a partir de [`tempo-execucao/snes/Dockerfile`](tempo-execucao/snes/Dockerfile), que baixa o PVSnesLib 4.8.0 oficial e confere o SHA-256.
+  - O PVSnesLib instalado, com `PVSNESLIB_HOME` definida.
 - Para o alvo ps1, um dos dois:
   - Docker. A imagem é construída na primeira vez a partir de [`tempo-execucao/ps1/Dockerfile`](tempo-execucao/ps1/Dockerfile), que baixa o PSn00bSDK 0.24 e o GCC oficiais e confere os SHA-256.
   - O PSn00bSDK com o GCC `mipsel-none-elf` e o CMake 3.21+, com `PSN00BSDK_LIBS` definida.
@@ -37,6 +39,7 @@ O Super Nintendo vem na próxima fase.
 ```sh
 npx delegua-c-jogos exemplos/blocos/blocos.delegua          # executável para este sistema
 npx delegua-c-jogos blocos.delegua --alvo megadrive         # ROM de Mega Drive (blocos.bin)
+npx delegua-c-jogos blocos.delegua --alvo snes              # ROM de Super Nintendo (blocos.sfc)
 npx delegua-c-jogos blocos.delegua --alvo ps1               # executável de PlayStation (blocos.ps-exe)
 npx delegua-c-jogos blocos.delegua --alvo n64               # ROM de Nintendo 64 (blocos.z64)
 npx delegua-c-jogos blocos.delegua --alvo ps2               # executável de PlayStation 2 (blocos.elf)
@@ -45,14 +48,14 @@ npx delegua-c-jogos blocos.delegua --alvo c                 # só o projeto C po
 
 | Opção | Descrição |
 |-------|-----------|
-| `--alvo <hospedeiro\|megadrive\|ps1\|n64\|ps2\|c>` | `hospedeiro` (padrão) compila um executável; `megadrive`, `ps1`, `n64` e `ps2` compilam para o console; `c` só grava o projeto C portável |
+| `--alvo <hospedeiro\|megadrive\|snes\|ps1\|n64\|ps2\|c>` | `hospedeiro` (padrão) compila um executável; `megadrive`, `snes`, `ps1`, `n64` e `ps2` compilam para o console; `c` só grava o projeto C portável |
 | `-o <nome>` | Nome do executável ou da ROM |
 | `--diretorio-c <dir>` | Onde gravar o projeto C (padrão: `<nome>-c` ao lado da entrada) |
 | `--cc <compilador>` | Compilador C do alvo hospedeiro |
 | `--manter-temporarios` | Mantém o projeto C gerado ao compilar para o hospedeiro |
-| `--sdk <local\|docker>` | Consoles: SDK instalado ou Docker. Padrão: `local` se detectado (`GDK` para o SGDK, `PSN00BSDK_LIBS` para o PSn00bSDK, `N64_INST` para o libdragon, `PS2SDK` e `GSKIT` para o ps2sdk), senão `docker` |
-| `--sem-rom` | Consoles: só gera o projeto (`<nome>-megadrive/` com SGDK, `<nome>-ps1/` com CMake do PSn00bSDK, `<nome>-n64/` com Makefile do libdragon, `<nome>-ps2/` com Makefile do ps2sdk) |
-| `--roteiro <arquivo>` | `n64` e `ps2`: embute no executável um roteiro no formato do hospedeiro, no lugar do controle (para testes; veja abaixo) |
+| `--sdk <local\|docker>` | Consoles: SDK instalado ou Docker. Padrão: `local` se detectado (`GDK` para o SGDK, `PVSNESLIB_HOME` para o PVSnesLib, `PSN00BSDK_LIBS` para o PSn00bSDK, `N64_INST` para o libdragon, `PS2SDK` e `GSKIT` para o ps2sdk), senão `docker` |
+| `--sem-rom` | Consoles: só gera o projeto (`<nome>-megadrive/` com SGDK, `<nome>-snes/` com Makefile do PVSnesLib, `<nome>-ps1/` com CMake do PSn00bSDK, `<nome>-n64/` com Makefile do libdragon, `<nome>-ps2/` com Makefile do ps2sdk) |
+| `--roteiro <arquivo>` | `snes`, `n64` e `ps2`: embute no executável um roteiro no formato do hospedeiro, no lugar do controle (para testes; veja abaixo) |
 
 ### Executando no hospedeiro
 
@@ -83,6 +86,28 @@ mame genesis -cart blocos.bin -video none -sound none -nothrottle -skip_gameinfo
      -seconds_to_run 60 -autoboot_script testes/megadrive/blocos.lua
 ```
 
+### Super Nintendo
+
+A ROM usa o modo 1 com a tela de 256 × 224: a grade de 32 × 28 ocupa a tela inteira.
+
+- **BG1:** o texto, com a fonte e o sistema de texto do PVSnesLib (`consoleDrawText`, paleta 1).
+- **BG2:** as cores das células, com 16 tiles de cor sólida na paleta 0.
+- **Envio:** o programa desenha em mapas na RAM; `esperarQuadro()` converte as cores no mapa do BG2, que a rotina de VBlank manda à VRAM por DMA, e reescreve só as linhas de texto alteradas.
+
+Controle 1: direcional; A e X = `BOTAO_A`; B e Y = `BOTAO_B`; START = `BOTAO_INICIAR`. `escreva` vai para a porta de depuração do no$sns (`consoleNocashMessage`).
+
+No compilador do PVSnesLib (816-tcc), `int` tem 16 bits e não há tipo de 64 bits: `@i64bits` não compila neste alvo. O C gerado declara as variáveis dos laços antes do `for` (C89), porque o 816-tcc não aceita `for (int i = 0; ...)`.
+
+Com `--roteiro`, a ROM lê os botões de um roteiro embutido, como nos alvos n64 e ps2. O ares não mostra a porta de depuração do no$sns, então no GitHub Actions a tela final do Blocos com [`testes/blocos/roteiro.txt`](testes/blocos/roteiro.txt) é capturada no [ares](https://ares-emu.net/) e conferida célula a célula com [`roteiro.esperado.txt`](testes/blocos/roteiro.esperado.txt) por [`testes/snes/conferir-tela.js`](testes/snes/conferir-tela.js):
+
+```sh
+npx delegua-c-jogos blocos.delegua --alvo snes --roteiro testes/blocos/roteiro.txt -o blocos-roteiro
+docker build -t delegua-c-jogos/ares-teste testes/ares
+docker run --rm -v "$PWD/exemplos/blocos:/rom" -v "$PWD/saida:/saida" \
+    delegua-c-jogos/ares-teste /rom/blocos-roteiro.sfc /saida 150 "Super Famicom"
+node testes/snes/conferir-tela.js saida/tela.ppm testes/blocos/roteiro.esperado.txt
+```
+
 ### PlayStation
 
 O executável usa o modo de 256 × 240 (NTSC), com a grade de 32 × 28 centralizada na vertical.
@@ -111,11 +136,11 @@ A ROM usa o modo de 256 × 240 com 16 bits por pixel e dois buffers, com a grade
 
 Controle 1: direcional ou botões C; A e Z = `BOTAO_A`; B = `BOTAO_B`; START = `BOTAO_INICIAR`. `escreva` vai para `debugf` (ISViewer), mostrado por emuladores como o ares.
 
-Com `--roteiro`, a ROM lê os botões de um roteiro embutido, com a mesma semântica do `--roteiro` do hospedeiro. Ao fim, ela imprime via ISViewer `quadros=N hash=XXXXXXXX` e a tela como texto, que devem ser idênticos aos do hospedeiro. No GitHub Actions, a ROM do Blocos com [`testes/blocos/roteiro.txt`](testes/blocos/roteiro.txt) roda no [ares](https://ares-emu.net/) (sem BIOS) e a saída é comparada com [`roteiro.esperado.txt`](testes/blocos/roteiro.esperado.txt). A imagem do emulador está em [`testes/n64/Dockerfile`](testes/n64/Dockerfile). Para rodar localmente:
+Com `--roteiro`, a ROM lê os botões de um roteiro embutido, com a mesma semântica do `--roteiro` do hospedeiro. Ao fim, ela imprime via ISViewer `quadros=N hash=XXXXXXXX` e a tela como texto, que devem ser idênticos aos do hospedeiro. No GitHub Actions, a ROM do Blocos com [`testes/blocos/roteiro.txt`](testes/blocos/roteiro.txt) roda no [ares](https://ares-emu.net/) (sem BIOS) e a saída é comparada com [`roteiro.esperado.txt`](testes/blocos/roteiro.esperado.txt). A imagem do emulador está em [`testes/ares/Dockerfile`](testes/ares/Dockerfile). Para rodar localmente:
 
 ```sh
 npx delegua-c-jogos blocos.delegua --alvo n64 --roteiro testes/blocos/roteiro.txt -o blocos-roteiro
-docker build -t delegua-c-jogos/ares-teste testes/n64
+docker build -t delegua-c-jogos/ares-teste testes/ares
 docker run --rm -v "$PWD/exemplos/blocos:/rom" -v "$PWD/saida:/saida" \
     delegua-c-jogos/ares-teste /rom/blocos-roteiro.z64 /saida
 ```
@@ -201,7 +226,7 @@ fontes/
   tradutor-c.ts            AST Delégua → C
   intrinsecos.ts           Módulo `jogos` → funções dj_* do tempo de execução
   compilador-c-jogos.ts    Análise, tradução e despacho para o alvo
-  alvos/                   Projeto e compilação de cada alvo (hospedeiro, megadrive, ps1, n64, ps2)
+  alvos/                   Projeto e compilação de cada alvo (hospedeiro, megadrive, snes, ps1, n64, ps2)
   verificador-toolchain.ts Procura do compilador C
   ilc.ts                   Linha de comando
 tempo-execucao/
@@ -209,6 +234,8 @@ tempo-execucao/
   dj_comum.c               Gerador aleatório determinístico
   dj_hospedeiro.c          Alvo hospedeiro (terminal e modo sem janela)
   dj_megadrive.c           Alvo Mega Drive (SGDK 2.x)
+  dj_snes.c                Alvo Super Nintendo (PVSnesLib 4.8)
+  snes/                    Makefile e Dockerfile do PVSnesLib
   dj_ps1.c                 Alvo PlayStation (PSn00bSDK 0.24)
   ps1/                     CMakeLists.txt, CMakePresets.json e Dockerfile do PSn00bSDK
   dj_n64.c                 Alvo Nintendo 64 (libdragon)

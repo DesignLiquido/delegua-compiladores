@@ -12,7 +12,7 @@ Monorepositório com todos os compiladores completos da linguagem de programaç�
 | [`delegua-arm`](pacotes/delegua-arm) | Compilação Delégua para binários ARM via GNU Assembler, sem LLVM |
 | [`delegua-risc-v`](pacotes/delegua-risc-v) | Compilação Delégua para binários RISC-V via GNU Assembler, sem LLVM |
 | [`delegua-wasm`](pacotes/delegua-wasm) | Compilação Delégua para WebAssembly via WAT e wat2wasm, sem LLVM |
-| [`delegua-c-jogos`](pacotes/delegua-c-jogos) | Compilação Delégua → C para jogos: executável para o hospedeiro, ROM de Mega Drive, executáveis de PlayStation 1 e 2 e ROM de Nintendo 64 (Super Nintendo na próxima fase) |
+| [`delegua-c-jogos`](pacotes/delegua-c-jogos) | Compilação Delégua → C para jogos: executável para o hospedeiro, ROM de Mega Drive, ROM de Super Nintendo, executáveis de PlayStation 1 e 2 e ROM de Nintendo 64 |
 
 ## Pré-requisitos
 
@@ -28,7 +28,7 @@ Os pré-requisitos adicionais variam conforme o pacote utilizado:
 | `delegua-arm` | GNU Assembler (`as`) + `ld` para ARM |
 | `delegua-risc-v` | GNU Assembler (`as`) + `ld` para RISC-V |
 | `delegua-wasm` | [wat2wasm](https://github.com/WebAssembly/wabt) (`wabt`) |
-| `delegua-c-jogos` | Compilador C (`gcc`, `clang` ou `cc`) para o hospedeiro; Docker, [SGDK](https://github.com/Stephane-D/SGDK), [PSn00bSDK](https://github.com/Lameguy64/PSn00bSDK), [libdragon](https://github.com/DragonMinded/libdragon) ou [ps2sdk](https://github.com/ps2dev/ps2sdk) para os consoles |
+| `delegua-c-jogos` | Compilador C (`gcc`, `clang` ou `cc`) para o hospedeiro; Docker, [SGDK](https://github.com/Stephane-D/SGDK), [PVSnesLib](https://github.com/alekmaul/pvsneslib), [PSn00bSDK](https://github.com/Lameguy64/PSn00bSDK), [libdragon](https://github.com/DragonMinded/libdragon) ou [ps2sdk](https://github.com/ps2dev/ps2sdk) para os consoles |
 
 ## Desenvolvimento
 

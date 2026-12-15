@@ -207,7 +207,7 @@ jobs:
       - name: Teste no emulador ares
         working-directory: pacotes/delegua-c-jogos
         run: |
-          docker build -t delegua-c-jogos/ares-teste testes/n64
+          docker build -t delegua-c-jogos/ares-teste testes/ares
           mkdir -p "$RUNNER_TEMP/ares"
           docker run --rm -v "$RUNNER_TEMP:/rom" -v "$RUNNER_TEMP/ares:/saida" \
             delegua-c-jogos/ares-teste /rom/blocos-roteiro.z64 /saida 400
@@ -273,3 +273,49 @@ jobs:
           path: |
             ${{ runner.temp }}/blocos.elf
             ${{ runner.temp }}/play
+
+  snes:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: yarn
+
+      # --ignore-scripts: o monorepo inclui o llvm-bindings (delegua-nativo), que exige LLVM para compilar.
+      - run: yarn install --frozen-lockfile --ignore-scripts
+
+      - name: Compilar ROMs do Blocos (PVSnesLib via Docker)
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo snes --sdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-snes"
+          test "$(stat -c %s exemplos/blocos/blocos.sfc)" -ge 131072
+          cp exemplos/blocos/blocos.sfc "$RUNNER_TEMP/blocos.sfc"
+          # Mesma ROM com o roteiro dos testes do hospedeiro embutido no lugar do controle.
+          yarn ts-node fontes/ilc.ts exemplos/blocos/blocos.delegua --alvo snes --sdk docker \
+            --diretorio-c "$RUNNER_TEMP/blocos-snes-roteiro" --roteiro testes/blocos/roteiro.txt -o blocos-roteiro
+          cp exemplos/blocos/blocos-roteiro.sfc "$RUNNER_TEMP/blocos-roteiro.sfc"
+
+      # ares (sem BIOS) não mostra a porta de depuração do no$sns, então a tela final capturada
+      # é conferida célula a célula com a tela esperada do alvo hospedeiro.
+      - name: Teste no emulador ares
+        working-directory: pacotes/delegua-c-jogos
+        run: |
+          docker build -t delegua-c-jogos/ares-teste testes/ares
+          mkdir -p "$RUNNER_TEMP/ares"
+          docker run --rm -v "$RUNNER_TEMP:/rom" -v "$RUNNER_TEMP/ares:/saida" \
+            delegua-c-jogos/ares-teste /rom/blocos-roteiro.sfc /saida 150 "Super Famicom"
+          node testes/snes/conferir-tela.js "$RUNNER_TEMP/ares/tela.ppm" testes/blocos/roteiro.esperado.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blocos-snes
+          path: |
+            ${{ runner.temp }}/blocos.sfc
+            ${{ runner.temp }}/blocos-roteiro.sfc
+            ${{ runner.temp }}/ares

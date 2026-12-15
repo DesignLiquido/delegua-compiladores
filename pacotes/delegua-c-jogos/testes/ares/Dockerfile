@@ -1,5 +1,5 @@
 # Emulador ares (pacote do Ubuntu 26.04) sem janela: Xvfb e Vulkan por software
-# (lavapipe) para o paraLLEl-RDP. Usado pelo teste de fumaça do alvo n64.
+# (lavapipe) para o paraLLEl-RDP do Nintendo 64. Usado nos testes dos alvos n64 e snes.
 FROM ubuntu:26.04
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \

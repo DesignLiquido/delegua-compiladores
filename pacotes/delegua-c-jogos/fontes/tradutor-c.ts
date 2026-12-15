@@ -544,7 +544,12 @@ export class TradutorC {
             return vetor.elementos.map((elemento, indice) => `${nomeC}[${indice}] = ${this.expressao(elemento, contexto)};`);
         }
         const indice = this.novoTemporario('i');
-        return [`for (dj_i32 ${indice} = 0; ${indice} < ${vetor.tamanho}; ${indice}++) ${nomeC}[${indice}] = ${vetor.preenchimento};`];
+        return [
+            '{',
+            `    dj_i32 ${indice};`,
+            `    for (${indice} = 0; ${indice} < ${vetor.tamanho}; ${indice}++) ${nomeC}[${indice}] = ${vetor.preenchimento};`,
+            '}',
+        ];
     }
 
     // ------------------------------------------------------------------
@@ -745,12 +750,7 @@ export class TradutorC {
             const condicao = no.condicao ? this.condicao(no.condicao, contexto) : '';
             const incremento = no.incrementar ? this.expressaoSemParenteses(no.incrementar, contexto) : '';
 
-            // Caso comum: `para (var i = 0; ...)` vira `for (dj_i16 u_i = 0; ...)`.
-            if (traduzidas.length === 1 && classe(inicializadores[0]) === 'Var' && !traduzidas[0].includes('[')) {
-                const cabecalho = `for (${traduzidas[0].replace(/;$/, '')}; ${condicao}; ${incremento})`;
-                return [cabecalho, ...this.corpo(no.corpo, contexto)];
-            }
-
+            // Declarações fora do `for` (C89): o 816-tcc do Super Nintendo não aceita `for (int i = 0; ...)`.
             const linhas = ['{', ...traduzidas.map((linha) => '    ' + linha)];
             linhas.push(`    for (; ${condicao}; ${incremento})`);
             linhas.push(...this.corpo(no.corpo, contexto).map((linha) => '    ' + linha));

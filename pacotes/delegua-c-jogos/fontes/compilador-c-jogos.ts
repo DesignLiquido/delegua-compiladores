@@ -24,6 +24,7 @@ import {
     resolverModoLibdragon,
 } from './alvos/alvo-n64';
 import { construirElfPs2, gravarProjetoPs2, MENSAGEM_AJUDA_PS2SDK, resolverModoPs2sdk } from './alvos/alvo-ps2';
+import { construirRomSnes, gravarProjetoSnes, MENSAGEM_AJUDA_PVSNESLIB, resolverModoPvsneslib } from './alvos/alvo-snes';
 import { OpcoesCompilacao, ResultadoCompilacao } from './interfaces';
 import { TradutorC } from './tradutor-c';
 import { encontrarCompiladorC, MENSAGEM_AJUDA_COMPILADOR_C } from './verificador-toolchain';
@@ -83,6 +84,8 @@ export class CompiladorCJogos {
                 return this.compilarN64(opcoes, nomeBase, diretorioEntrada, codigoC);
             case 'ps2':
                 return this.compilarPs2(opcoes, nomeBase, diretorioEntrada, codigoC);
+            case 'snes':
+                return this.compilarSnes(opcoes, nomeBase, diretorioEntrada, codigoC);
             default:
                 return this.compilarHospedeiro(opcoes, nomeBase, diretorioEntrada, codigoC);
         }
@@ -233,8 +236,39 @@ export class CompiladorCJogos {
         }
     }
 
+    private compilarSnes(
+        opcoes: OpcoesCompilacao,
+        nomeBase: string,
+        diretorioEntrada: string,
+        codigoC: string
+    ): ResultadoCompilacao {
+        const diretorioProjeto = opcoes.diretorioC ?? path.join(diretorioEntrada, `${nomeBase}-snes`);
+        gravarProjetoSnes(diretorioProjeto, nomeBase, codigoC);
+        const argumentosMake = this.gravarRoteiro(opcoes, diretorioProjeto);
+        if (typeof argumentosMake === 'string') {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: argumentosMake };
+        }
+        if (opcoes.semRom) {
+            return { sucesso: true, diretorioC: diretorioProjeto };
+        }
+
+        const modo = resolverModoPvsneslib(opcoes.sdk);
+        if (!modo) {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: MENSAGEM_AJUDA_PVSNESLIB };
+        }
+
+        try {
+            const rom = construirRomSnes(diretorioProjeto, modo, argumentosMake);
+            const destino = path.join(diretorioEntrada, `${opcoes.nomeSaida ?? nomeBase}.sfc`);
+            fs.copyFileSync(rom, destino);
+            return { sucesso: true, caminhoBinario: destino, diretorioC: diretorioProjeto };
+        } catch (erro: any) {
+            return { sucesso: false, diretorioC: diretorioProjeto, erro: mensagemDeErro(erro) };
+        }
+    }
+
     /**
-     * Alvos com roteiro embutido (n64, ps2): grava `src/roteiro.h` e retorna os argumentos
+     * Alvos com roteiro embutido (n64, ps2, snes): grava `src/roteiro.h` e retorna os argumentos
      * do make, ou a mensagem de erro.
      */
     private gravarRoteiro(opcoes: OpcoesCompilacao, diretorioProjeto: string): string[] | string {

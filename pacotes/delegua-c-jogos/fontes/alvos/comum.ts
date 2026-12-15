@@ -47,7 +47,7 @@ export function gerarRoteiroEmbutido(roteiro: string): string {
     return (
         '/* Gerado por delegua-c-jogos: botoes por quadro (DJ_BOTAO_*). */\n' +
         `#define DJ_TAMANHO_ROTEIRO ${quadros.length}u\n` +
-        `static const uint8_t dj_roteiro[${Math.max(quadros.length, 1)}] = {\n` +
+        `static const unsigned char dj_roteiro[${Math.max(quadros.length, 1)}] = {\n` +
         (linhas.length ? linhas.join('\n') : '    0,') +
         '\n};\n'
     );

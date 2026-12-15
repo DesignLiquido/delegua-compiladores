@@ -22,6 +22,15 @@ typedef short dj_i16;
 typedef long dj_i32;
 typedef long long dj_i64;
 typedef unsigned short dj_u16;
+#elif defined(DJ_ALVO_SNES)
+/*
+ * Super Nintendo (PVSnesLib, 816-tcc): int tem 16 bits e long long tem 32; nao ha
+ * tipo de 64 bits, entao dj_i64 nao existe (@i64bits nao compila neste alvo).
+ */
+typedef signed char dj_i8;
+typedef int dj_i16;
+typedef long long dj_i32;
+typedef unsigned int dj_u16;
 #else
 #include <stdint.h>
 

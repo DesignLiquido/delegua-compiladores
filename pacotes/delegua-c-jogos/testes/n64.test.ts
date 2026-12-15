@@ -58,7 +58,7 @@ describe('Alvo n64', () => {
     it('converte roteiros com a mesma semântica do hospedeiro', () => {
         const cabecalho = gerarRoteiroEmbutido('# comentário\n\n  2*<a\n^v>b s  # fim\n0*s\n.\n');
         expect(cabecalho).toContain('#define DJ_TAMANHO_ROTEIRO 4u');
-        expect(cabecalho).toContain('static const uint8_t dj_roteiro[4] = {\n    20, 20, 107, 0,\n};');
+        expect(cabecalho).toContain('static const unsigned char dj_roteiro[4] = {\n    20, 20, 107, 0,\n};');
     });
 
     it('roteiro vazio gera vetor válido com tamanho 0', () => {

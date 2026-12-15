@@ -141,7 +141,7 @@ describe('TradutorC', () => {
         it('criarVetor com valor não nulo preenche no início do programa', async () => {
             const c = await traduzir('importar tudo como j de "jogos"', 'var v = j.criarVetor(4, 7)');
             expect(c).toContain('static dj_i16 u_v[4];');
-            expect(c).toMatch(/for \(dj_i32 dj_i_\d+ = 0; dj_i_\d+ < 4; dj_i_\d+\+\+\) u_v\[dj_i_\d+\] = 7;/);
+            expect(c).toMatch(/dj_i32 (dj_i_\d+);\s+for \(\1 = 0; \1 < 4; \1\+\+\) u_v\[\1\] = 7;/);
         });
 
         it('tamanho() é resolvido em tempo de compilação', async () => {
@@ -162,9 +162,10 @@ describe('TradutorC', () => {
     });
 
     describe('Controle de fluxo', () => {
-        it('para com var vira for com declaração', async () => {
+        it('para com var declara a variável antes do for (C89, aceito pelo 816-tcc)', async () => {
             const c = await traduzir('para (var i = 0; i < 3; i++) { escreva(i) }');
-            expect(c).toContain('for (dj_i16 u_i = 0; u_i < 3; u_i++)');
+            expect(c).toMatch(/\{\s+dj_i16 u_i = 0;\s+for \(; u_i < 3; u_i\+\+\)/);
+            expect(c).not.toMatch(/for \(dj_i/);
         });
 
         it('senao se encadeado vira else if', async () => {

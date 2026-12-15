@@ -3,6 +3,7 @@ export * from './alvos/alvo-megadrive';
 export * from './alvos/alvo-ps1';
 export * from './alvos/alvo-n64';
 export * from './alvos/alvo-ps2';
+export * from './alvos/alvo-snes';
 export * from './erro-traducao-c';
 export * from './interfaces';
 export * from './intrinsecos';
