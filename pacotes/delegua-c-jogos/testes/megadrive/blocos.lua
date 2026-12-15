@@ -61,8 +61,10 @@ local function finalizar()
     manager.machine:exit()
 end
 
+-- MAME novo: add_machine_frame_notifier devolve uma assinatura, que precisa continuar
+-- referenciada (senão o coletor de lixo a cancela). MAME antigo: register_frame_done.
 local registrar = emu.add_machine_frame_notifier or emu.register_frame_done
-registrar(function()
+assinatura_quadros = registrar(function()
     quadro = quadro + 1
     if quadro == 1 then
         iniciar()
